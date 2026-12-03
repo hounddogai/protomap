@@ -5,7 +5,7 @@
 # "health", or the cloud's "admin"); the worker's binary is /usr/local/bin/protomap-worker, which a container runs in
 # place of the entrypoint. Environment variables configure both. The final stage is distroless: it holds the binaries
 # and the C runtime they link, with no shell or package manager, and runs as an unprivileged user.
-# Users install the CLI from the GitHub release of the same version, which the platform's setup steps name.
+# The platform's setup steps install the latest CLI release, which keeps itself up to date.
 # .github/workflows/deploy-self-hosted.yml builds it from the repository root:
 #   docker build -f public/server/Dockerfile --build-arg PROTOMAP_VERSION=<version> \
 #     -t hounddogai/protomap:<version> .

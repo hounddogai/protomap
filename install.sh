@@ -237,13 +237,12 @@ else
         ln -s "${home}/bin/protomap" "${link}"
         mv -f "${link}" "${directory}/protomap"
     fi
-    # A given version stays until the user asks for another, so it turns automatic updates off, such as for the CLI
-    # of a server's release, and installing the latest release turns them on again. A release too old to have
-    # automatic updates refuses the command.
+    # A given version stays until the user asks for another, so it turns automatic updates off, and installing the
+    # latest release turns them on again. A release too old to have automatic updates refuses the command.
     if [ -n "${version}" ]; then
         if "${home}/bin/protomap" update --auto off > /dev/null 2>&1; then
             updates="Automatic updates are off. The CLI stays at ${reported}."
-            # An installer that runs this one, such as ProtoMap Server's, keeps the CLI at its server's release.
+            # An installer that runs this one briefly, such as ProtoMap Server's, leaves the hint out.
             [ -n "${brief}" ] || updates="${updates} To turn them on, run: protomap update --auto on"
         fi
     elif [ -f "${home}/settings.json" ] && grep -q '"automatic": false' "${home}/settings.json" &&

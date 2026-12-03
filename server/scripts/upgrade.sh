@@ -362,6 +362,11 @@ if [ -n "$from" ] && is_older_release "$release" "$from"; then
         "To go back to an earlier version, set PROTOMAP_VERSION to it first, then restore a database" \
         "backup made while it was running into an empty database, as the README's Upgrade section says."
 fi
+# The running release's definition stays beside it until the database is migrated, so a failed upgrade restores it.
+# One that is already the release's, as after an interrupted upgrade, leaves the one kept before in place.
+if [ -f compose.yaml ] && ! cmp -s compose.yaml "$release_compose"; then
+    cp -p compose.yaml compose.yaml.previous
+fi
 cp "$release_compose" compose.yaml
 services="$(docker compose ps --all --format '{{.Service}}')"
 server_scale="$(grep -cx server <<< "$services" || true)"
@@ -373,6 +378,7 @@ url="http://localhost:${port:-3300}"
 
 # The release that runs already needs no migration, and so no downtime: only the services that are not running start.
 if [ "$from" = "$release" ]; then
+    rm -f compose.yaml.previous
     if ! step "Starting any stopped services of ProtoMap Server ${release}" \
         start_services "$server_scale" "$worker_scale" --remove-orphans; then
         show_server_log
@@ -381,6 +387,11 @@ if [ "$from" = "$release" ]; then
     fi
     say "ProtoMap Server ${release} is already running at ${url}."
     install_cli
+    if [ -n "$pinned" ] && [ "$pinned" != latest ]; then
+        say "" "ProtoMap Server is at ${release}, which PROTOMAP_VERSION in ${shown}/.env names." \
+            "To upgrade to the latest release, remove that line, then run ${scripts}/upgrade.sh${name_option} again."
+        exit 0
+    fi
     say "" "ProtoMap Server is up to date."
     exit 0
 fi
@@ -397,10 +408,23 @@ if [ "$status" -ne 0 ]; then
     # run stay applied, and the previous release then refuses the schema. So it is said to run again only once its
     # servers are healthy, which start alone first (see start_services).
     running=()
+    # Without a release that runs, no definition is the running one's.
+    [ -n "$from" ] || rm -f compose.yaml.previous
     if [ -n "$from" ]; then
+        # The release that runs again keeps its own definition, which the next 'docker compose up' reads.
+        [ ! -f compose.yaml.previous ] || mv -f compose.yaml.previous compose.yaml
         if docker compose start server > /dev/null 2>&1 && servers_become_healthy; then
             docker compose start > /dev/null 2>&1 || true
             running=("ProtoMap Server ${from} is running again.")
+            # The pull moved the images' tags, so the next 'docker compose up' would run the new release, which refuses
+            # the database, unless .env names the running one.
+            if [ "${pinned:-latest}" != "$from" ]; then
+                restore="remove that line again"
+                [ "${pinned:-latest}" = latest ] || restore="set it back to ${pinned}"
+                running+=("To keep it running when Docker Compose next starts it, such as after a change to .env," \
+                    "set PROTOMAP_VERSION=${from} in ${shown}/.env, and ${restore} before you" \
+                    "run ${scripts}/upgrade.sh${name_option} again.")
+            fi
         else
             # It may fail as an earlier migration of this upgrade changed the database, or as the database cannot be
             # reached, whose return lets it start again by itself, so it is left to keep trying, and its log says why.
@@ -419,6 +443,8 @@ if [ "$status" -ne 0 ]; then
         "Fix the error above, then run ${scripts}/upgrade.sh${name_option} again."
 fi
 
+# The database is the new release's now, so the previous release's definition goes.
+rm -f compose.yaml.previous
 if ! step "Starting ProtoMap Server ${release}" \
     start_services "$server_scale" "$worker_scale" --force-recreate --remove-orphans; then
     show_server_log
@@ -431,7 +457,7 @@ install_cli
 # Another release may read scans of another format, or analyze code anew: the platform marks each repository that it
 # needs scanned again, and an older CLI on another computer may be refused until it updates.
 say "" "ProtoMap Server is upgraded. Next:" "" \
-    "  1. Rescan each repository that ProtoMap marks \"Needs a new scan\". Your organization sees" \
+    "  1. Rescan each repository that ProtoMap marks \"Rescan Required\". Your organization sees" \
     "     the new scans once every marked repository is rescanned or removed." \
     "  2. On other computers, update the ProtoMap CLI to the latest version:" \
     "     protomap update"

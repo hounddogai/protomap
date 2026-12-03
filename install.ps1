@@ -278,9 +278,8 @@
         }
         Move-Item -LiteralPath $Staged -Destination $Kept
         Set-Content -LiteralPath (Join-Path $Directory 'current') -Value $Version -NoNewline -Encoding ascii
-        # A given version stays until the user asks for another, so it turns automatic updates off, such as for the
-        # CLI of a server's release, and installing the latest release turns them on again. A release too old to have
-        # automatic updates refuses the command.
+        # A given version stays until the user asks for another, so it turns automatic updates off, and installing
+        # the latest release turns them on again. A release too old to have automatic updates refuses the command.
         $Settings = Join-Path (Split-Path -Parent $Directory) 'settings.json'
         $Automatic = $null
         if ($IsVersionGiven) {

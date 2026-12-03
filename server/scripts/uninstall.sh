@@ -317,8 +317,9 @@ else
     [ -z "$login" ] || rm -f "$cli_login"
     say "Removed ${files}."
 fi
-# The installation's copy of the clone's definition of the services goes too, and its folder when no backup is in it.
-rm -f compose.yaml
+# The installation's copy of the clone's definition of the services goes too, with the one an upgrade kept of the
+# release before, and its folder when no backup is in it.
+rm -f compose.yaml compose.yaml.previous
 cd "$HOME"
 rmdir "$installation" "$installations" 2> /dev/null || true
 if [ -n "$is_login_restored" ]; then
