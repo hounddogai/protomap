@@ -288,23 +288,36 @@ server_release() {
 
 # Installs the latest ProtoMap CLI, which then updates itself, since the server expects the latest CLI. It replaces the
 # CLI found on PATH, or else installs to ~/.local/bin, which the CLI's installer puts on the PATH in the profile of the
-# user's shell, and says where it went. Keep it in step with upgrade.sh.
+# user's shell, and says where it went. So does a CLI in a folder this user cannot write, such as /usr/local/bin after
+# an install as root. The server runs without the CLI, so a failure only says how to install it later. Leaves in
+# cli_installed whether it is installed, and in cli_ready whether `protomap` runs it in this terminal. Keep it in step
+# with upgrade.sh.
 install_cli() {
     local existing directory
+    cli_installed=""
+    cli_ready=""
     existing="$(command -v protomap || true)"
     directory="${existing:+$(dirname "$existing")}"
+    if [ -n "$directory" ] && [ ! -w "$directory" ]; then
+        say "This user cannot replace the ProtoMap CLI in $(shorten "$directory")."
+        directory=""
+    fi
     directory="${directory:-${HOME}/.local/bin}"
     # The folders the CLI's installer creates are for everyone to read, whatever the caller's umask.
-    (
+    if ! (
         umask 022
         curl -fsSL https://protomap.ai/install.sh | PROTOMAP_INSTALL_DIR="$directory" PROTOMAP_INSTALL_BRIEF=1 sh
-    ) || fail "Cannot install the ProtoMap CLI. Install it with:" "  curl -fsSL https://protomap.ai/install.sh | sh"
-    "${directory}/protomap" --version > /dev/null 2>&1 ||
-        fail "The ProtoMap CLI was installed, but it does not run:" "  ${directory}/protomap"
+    ) || ! "${directory}/protomap" --version > /dev/null 2>&1; then
+        printf '%sWarning:%s Cannot install the ProtoMap CLI. Install it with:\n' "$color_error" "$color_reset" >&2
+        printf '  curl -fsSL https://protomap.ai/install.sh | sh\n' >&2
+        return 0
+    fi
+    cli_installed=1
     # Outside the PATH of this terminal, the CLI runs in the next one, which reads the profile it went on the PATH in.
+    # On it, the CLI runs here unless another comes first, which the CLI's installer warns of.
+    hash -r
     case ":${PATH}:" in
-        *":${directory}:"*) cli_ready=1 ;;
-        *) cli_ready="" ;;
+        *":${directory}:"*) [ ! "$(command -v protomap)" -ef "${directory}/protomap" ] || cli_ready=1 ;;
     esac
 }
 
@@ -515,7 +528,7 @@ if ! step "Starting ProtoMap Server" start_services 1 1; then
 fi
 release="$(server_release)"
 say "ProtoMap Server ${release} is now running at ${url}."
-install_cli
+# The login's key exists only here until it is saved, so it is saved before the CLI is installed.
 if [ -n "$is_login_replaced" ]; then
     mkdir -p "$cli_data_dir"
     chmod 700 "$cli_data_dir"
@@ -527,6 +540,7 @@ if [ -n "$is_login_replaced" ]; then
     printf '{"url":"%s","api_key":"%s","key_id":"%s"}\n' "$url" "$api_key" "$api_key_id" > "$cli_login"
     say "Logged the ProtoMap CLI in to ${url}."
 fi
+install_cli
 
 say "" "ProtoMap Server is installed. Next:" ""
 if [ -t 1 ]; then
@@ -537,19 +551,25 @@ else
 fi
 say "     Then create your organization and your Owner account." ""
 if [ -n "$is_login_replaced" ]; then
-    if [ -n "$cli_ready" ]; then
+    if [ -z "$cli_installed" ]; then
+        say "  2. Install the ProtoMap CLI, open a new terminal, and scan a repository:"
+    elif [ -n "$cli_ready" ]; then
         say "  2. Scan a repository:"
     else
         say "  2. Open a new terminal and scan a repository:"
     fi
-    say "" "     ${color_bold}protomap scan /path/to/repository${color_reset}"
 else
-    if [ -n "$cli_ready" ]; then
+    if [ -z "$cli_installed" ]; then
+        say "  2. Install the ProtoMap CLI, open a new terminal, log in to ProtoMap Server," \
+            "     and scan a repository:"
+    elif [ -n "$cli_ready" ]; then
         say "  2. Log in to ProtoMap Server, and scan a repository:"
     else
         say "  2. Open a new terminal, log in to ProtoMap Server, and scan a repository:"
     fi
     [ -z "$has_other_login" ] || say "     (Logging in replaces the CLI's login to ${previous_url:-another server}.)"
-    say "" "     ${color_bold}protomap login --server=${url}${color_reset}" \
-        "     ${color_bold}protomap scan /path/to/repository${color_reset}"
 fi
+say ""
+[ -n "$cli_installed" ] || say "     ${color_bold}curl -fsSL https://protomap.ai/install.sh | sh${color_reset}"
+[ -n "$is_login_replaced" ] || say "     ${color_bold}protomap login --server=${url}${color_reset}"
+say "     ${color_bold}protomap scan /path/to/repository${color_reset}"

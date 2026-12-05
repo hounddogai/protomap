@@ -57,7 +57,8 @@ that login, and backs it up so uninstalling can restore it. When the installer c
 leaves the CLI's login alone unless you pass `--replace-login`; log in to this server later with
 `protomap login --server=<address>`. Each scan prints its **Destination** before it starts.
 
-To install the CLI on other computers and connect coding agents, see the [main README](../README.md).
+To install the CLI on other computers, choose what scans read with `.protomapignore`, and connect coding agents, see
+the [main README](../README.md).
 
 ## Configuration
 

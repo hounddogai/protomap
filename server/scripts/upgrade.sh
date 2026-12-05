@@ -199,19 +199,26 @@ is_release() {
 
 # Installs the latest ProtoMap CLI, which then updates itself, since the server expects the latest CLI. It replaces the
 # CLI found on PATH, or else installs to ~/.local/bin, which the CLI's installer puts on the PATH in the profile of the
-# user's shell, and says where it went. Keep it in step with install.sh.
+# user's shell, and says where it went. So does a CLI in a folder this user cannot write, such as /usr/local/bin after
+# an install as root. The server runs without the CLI, so a failure only says how to install it later. Keep it in step
+# with install.sh.
 install_cli() {
     local existing directory
     existing="$(command -v protomap || true)"
     directory="${existing:+$(dirname "$existing")}"
+    if [ -n "$directory" ] && [ ! -w "$directory" ]; then
+        say "This user cannot replace the ProtoMap CLI in $(shorten "$directory")."
+        directory=""
+    fi
     directory="${directory:-${HOME}/.local/bin}"
     # The folders the CLI's installer creates are for everyone to read, whatever the caller's umask.
-    (
+    if ! (
         umask 022
         curl -fsSL https://protomap.ai/install.sh | PROTOMAP_INSTALL_DIR="$directory" PROTOMAP_INSTALL_BRIEF=1 sh
-    ) || fail "Cannot install the ProtoMap CLI. Install it with:" "  curl -fsSL https://protomap.ai/install.sh | sh"
-    "${directory}/protomap" --version > /dev/null 2>&1 ||
-        fail "The ProtoMap CLI was installed, but it does not run:" "  ${directory}/protomap"
+    ) || ! "${directory}/protomap" --version > /dev/null 2>&1; then
+        printf '%sWarning:%s Cannot install the ProtoMap CLI. Install it with:\n' "$color_error" "$color_reset" >&2
+        printf '  curl -fsSL https://protomap.ai/install.sh | sh\n' >&2
+    fi
 }
 
 # The folder of the compose.yaml that created a container, as the shell that ran Docker Compose named it.

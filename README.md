@@ -83,6 +83,14 @@ organization sees. A repository's first scan joins it too, whatever its branch o
 it, unless the repository has no remote. Your other scans, such as of uncommitted changes or other branches, are visible
 only to you. After it uploads, each scan says which kind it is.
 
+A scan skips the files that `.gitignore`, `.ignore`, and `.protomapignore` files leave out, in any folder of the
+repository. `.protomapignore` has the syntax of `.gitignore` and takes priority over the others, so use it for what only
+ProtoMap should skip, such as example code. Without a `.protomapignore` at the repository's root, a scan also skips
+tests, such as `tests/` folders and `*_test.go` files, apart from the Go packages among them that the rest of the code
+imports. A root `.protomapignore` replaces that default with its own rules, and an empty one scans tests too. Your
+global Git excludes and `.git/info/exclude` do not apply, so every computer scans the same files. Commit your
+`.protomapignore` files, since a scan with uncommitted changes is visible only to you.
+
 `--no-upload` shows what a scan finds without a server or a login: it uploads nothing, contacts no server, and skips
 the update check. `--json` prints the result as JSON.
 
