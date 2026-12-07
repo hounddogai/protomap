@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# Interactive upgrade for ProtoMap Server: keeps the configuration and data, migrates the database to the release
+# Interactive upgrade for ProtoMap Self-Hosted: keeps the configuration and data, migrates the database to the release
 # PROTOMAP_VERSION names, the latest by default, and installs the latest ProtoMap CLI. It moves an
-# installation in ~/.protomap/server to the compose.yaml of the clone it is in, and runs the same from any folder.
+# installation in ~/.protomap/self-hosted to the compose.yaml of the clone it is in, and runs the same from any folder.
 
 set -euo pipefail
 
@@ -41,10 +41,10 @@ shorten() {
 }
 
 # This script's folder in a clone of the repository, found through any symbolic links to the script, so that the script
-# runs the same from any folder and by any path. The clone's server folder has the compose.yaml it upgrades to.
+# runs the same from any folder and by any path. The clone's self-hosted folder has the compose.yaml it upgrades to.
 script="${BASH_SOURCE[0]:-}"
 [ -f "$script" ] || fail "Run this script from a clone of the repository:" \
-    "  git clone https://github.com/hounddogai/protomap.git" "  protomap/server/scripts/upgrade.sh"
+    "  git clone https://github.com/hounddogai/protomap.git" "  protomap/self-hosted/scripts/upgrade.sh"
 while [ -L "$script" ]; do
     link="$(readlink "$script")"
     case "$link" in
@@ -57,14 +57,14 @@ release_compose="$(dirname "$script_folder")/compose.yaml"
 scripts="$(shorten "$script_folder")"
 # This user's installations, each in a folder named after its Docker Compose project, with its compose.yaml, its .env,
 # and the backups uninstall.sh makes. No clone holds them, so the scripts of any clone find them.
-installations="${HOME}/.protomap/server"
+installations="${HOME}/.protomap/self-hosted"
 
 usage() {
     say "Usage: $0 [--name=NAME]" "" \
-        "Upgrades ProtoMap Server to the latest release, or the one PROTOMAP_VERSION in its .env names," \
+        "Upgrades ProtoMap Self-Hosted to the latest release, or the one PROTOMAP_VERSION in its .env names," \
         "keeping its configuration and data, and installs the latest ProtoMap CLI." "" \
         "  --name=NAME  The installation to upgrade, by its Docker Compose project name. Needed only when" \
-        "               ~/.protomap/server holds several"
+        "               ~/.protomap/self-hosted holds several"
 }
 
 # Leaves in installation the folder of the installation named $1, or else of this user's only one, or nothing when
@@ -94,9 +94,9 @@ find_installation() {
     esac
 }
 
-# Prints each ProtoMap Server that Docker has from outside this user's installations, such as another user's, as its
-# Docker Compose project and the folder it was installed from. The image a container was created from keeps its name
-# even after its tag moves to a newer image. Keep it in step with uninstall.sh.
+# Prints each ProtoMap Self-Hosted installation that Docker has from outside this user's installations, such as another
+# user's, as its Docker Compose project and the folder it was installed from. The image a container was created from
+# keeps its name even after its tag moves to a newer image. Keep it in step with uninstall.sh.
 other_installations() {
     local containers image project folder
     local format='{{ .Config.Image }} {{ index .Config.Labels "com.docker.compose.project" }} '
@@ -107,7 +107,10 @@ other_installations() {
     # shellcheck disable=SC2086
     docker inspect --format "$format" $containers |
         while read -r image project folder; do
-            case "$image" in hounddogai/protomap | hounddogai/protomap[:@]*) ;; *) continue ;; esac
+            case "$image" in
+                hounddogai/protomap-self-hosted | hounddogai/protomap-self-hosted[:@]*) ;;
+                *) continue ;;
+            esac
             case "$folder" in "${installations}"/*) continue ;; esac
             printf '  "%s", from %s\n' "$project" "$folder"
         done | sort -u
@@ -153,13 +156,13 @@ show_server_log() {
     say ""
 }
 
-# Prints the release of ProtoMap Server that the clone's compose.yaml runs, from its image's label. Run after the image
-# is pulled.
+# Prints the release of ProtoMap Self-Hosted that the clone's compose.yaml runs, from its image's label. Run after the
+# image is pulled.
 server_release() {
     local images image
     images="$(docker compose --file "$release_compose" --project-directory "$installation" config --images)"
-    image="$(grep -m 1 'hounddogai/protomap' <<< "$images")" ||
-        fail "${release_compose} does not run hounddogai/protomap."
+    image="$(grep -m 1 'hounddogai/protomap-self-hosted' <<< "$images")" ||
+        fail "${release_compose} does not run hounddogai/protomap-self-hosted."
     docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$image"
 }
 
@@ -231,7 +234,7 @@ WORKING_DIR_LABEL='{{ index .Config.Labels "com.docker.compose.project.working_d
 check_project_folder() {
     local containers folders working_dir recorded
     containers="$(docker compose ps --all --quiet)" ||
-        fail "Cannot list the containers of ProtoMap Server." \
+        fail "Cannot list the containers of ProtoMap Self-Hosted." \
             "Fix the error above, then run ${scripts}/upgrade.sh${name_option} again."
     [ -n "$containers" ] || return 0
     # Each container ID is a word of its own.
@@ -311,7 +314,7 @@ for option in "$@"; do
     esac
 done
 
-title "Upgrading ProtoMap Server..."
+title "Upgrading ProtoMap Self-Hosted..."
 command -v docker > /dev/null 2>&1 ||
     fail "Docker is required but was not found." "Install Docker first: https://docs.docker.com/get-docker/"
 docker compose version > /dev/null 2>&1 ||
@@ -320,12 +323,13 @@ command -v curl > /dev/null 2>&1 || fail "curl is required to install the ProtoM
 [ -f "$release_compose" ] || fail "${release_compose} is missing. Clone the repository again."
 find_installation "$name"
 if [ -z "$installation" ]; then
-    missing="No ProtoMap Server installation found in $(shorten "$installations")."
-    [ -z "$name" ] || missing="No ProtoMap Server installation named \"${name}\" found in $(shorten "$installations")."
+    missing="No ProtoMap Self-Hosted installation found in $(shorten "$installations")."
+    [ -z "$name" ] ||
+        missing="No ProtoMap Self-Hosted installation named \"${name}\" found in $(shorten "$installations")."
     others="$(other_installations)" || others=""
-    [ -z "$others" ] || fail "$missing" "Docker has ProtoMap Server containers that were installed elsewhere:" \
+    [ -z "$others" ] || fail "$missing" "Docker has ProtoMap Self-Hosted containers that were installed elsewhere:" \
         "$others" "To upgrade one, run this script as the user who installed it."
-    fail "$missing" "To install ProtoMap Server, run ${scripts}/install.sh${name:+ --name=${name}}."
+    fail "$missing" "To install ProtoMap Self-Hosted, run ${scripts}/install.sh${name:+ --name=${name}}."
 fi
 name="$(basename "$installation")"
 name_option=""
@@ -339,7 +343,7 @@ export COMPOSE_PROJECT_NAME="${project:-${name}}"
 export COMPOSE_FILE="${installation}/compose.yaml"
 check_project_folder
 
-say "" "ProtoMap Server is unavailable during database migration." "Back up your database first if needed."
+say "" "ProtoMap Self-Hosted is unavailable during database migration." "Back up your database first if needed."
 # Docker Compose reads PROTOMAP_VERSION from the environment before .env, but the next 'docker compose up' without it
 # would run the release .env names again, and migrate the database to it.
 pinned="$(sed -n 's/^PROTOMAP_VERSION=//p' .env | tail -n 1 | tr -d "\"'")"
@@ -350,7 +354,7 @@ if [ -n "${PROTOMAP_VERSION:-}" ] && [ "$PROTOMAP_VERSION" != "${pinned:-latest}
         "and run ${scripts}/upgrade.sh${name_option} again."
 fi
 say ""
-confirm "Upgrade ProtoMap Server?" y || {
+confirm "Upgrade ProtoMap Self-Hosted?" y || {
     say "" "Upgrade cancelled. Nothing was changed."
     exit 0
 }
@@ -364,7 +368,7 @@ from="$(running_release)"
 release="$(server_release)"
 # An older release may not read what a later one wrote, such as its database schema.
 if [ -n "$from" ] && is_older_release "$release" "$from"; then
-    fail "ProtoMap Server ${release} is older than the running version (${from})." "Nothing was changed." \
+    fail "ProtoMap Self-Hosted ${release} is older than the running version (${from})." "Nothing was changed." \
         "Set PROTOMAP_VERSION in ${shown}/.env to ${from} or later." \
         "To go back to an earlier version, set PROTOMAP_VERSION to it first, then restore a database" \
         "backup made while it was running into an empty database, as the README's Upgrade section says."
@@ -386,30 +390,30 @@ url="http://localhost:${port:-3300}"
 # The release that runs already needs no migration, and so no downtime: only the services that are not running start.
 if [ "$from" = "$release" ]; then
     rm -f compose.yaml.previous
-    if ! step "Starting any stopped services of ProtoMap Server ${release}" \
+    if ! step "Starting any stopped services of ProtoMap Self-Hosted ${release}" \
         start_services "$server_scale" "$worker_scale" --remove-orphans; then
         show_server_log
-        fail "ProtoMap Server did not start." \
+        fail "ProtoMap Self-Hosted did not start." \
             "Fix the error above, then run ${scripts}/upgrade.sh${name_option} again."
     fi
-    say "ProtoMap Server ${release} is already running at ${url}."
+    say "ProtoMap Self-Hosted ${release} is already running at ${url}."
     install_cli
     if [ -n "$pinned" ] && [ "$pinned" != latest ]; then
-        say "" "ProtoMap Server is at ${release}, which PROTOMAP_VERSION in ${shown}/.env names." \
+        say "" "ProtoMap Self-Hosted is at ${release}, which PROTOMAP_VERSION in ${shown}/.env names." \
             "To upgrade to the latest release, remove that line, then run ${scripts}/upgrade.sh${name_option} again."
         exit 0
     fi
-    say "" "ProtoMap Server is up to date."
+    say "" "ProtoMap Self-Hosted is up to date."
     exit 0
 fi
 if [ -n "$from" ]; then
-    say "Upgrading ProtoMap Server ${from} to ${release}."
+    say "Upgrading ProtoMap Self-Hosted ${from} to ${release}."
 else
-    say "Upgrading to ProtoMap Server ${release}."
+    say "Upgrading to ProtoMap Self-Hosted ${release}."
 fi
 
 status=0
-step "Stopping ProtoMap Server and migrating its database" migrate_database || status=$?
+step "Stopping ProtoMap Self-Hosted and migrating its database" migrate_database || status=$?
 if [ "$status" -ne 0 ]; then
     # Each migration runs in a transaction of its own, so a failed one changes nothing, but those before it in the same
     # run stay applied, and the previous release then refuses the schema. So it is said to run again only once its
@@ -422,7 +426,7 @@ if [ "$status" -ne 0 ]; then
         [ ! -f compose.yaml.previous ] || mv -f compose.yaml.previous compose.yaml
         if docker compose start server > /dev/null 2>&1 && servers_become_healthy; then
             docker compose start > /dev/null 2>&1 || true
-            running=("ProtoMap Server ${from} is running again.")
+            running=("ProtoMap Self-Hosted ${from} is running again.")
             # The pull moved the images' tags, so the next 'docker compose up' would run the new release, which refuses
             # the database, unless .env names the running one.
             if [ "${pinned:-latest}" != "$from" ]; then
@@ -436,12 +440,12 @@ if [ "$status" -ne 0 ]; then
             # It may fail as an earlier migration of this upgrade changed the database, or as the database cannot be
             # reached, whose return lets it start again by itself, so it is left to keep trying, and its log says why.
             show_server_log
-            running=("ProtoMap Server ${from} did not start again. Its last log lines are above.")
+            running=("ProtoMap Self-Hosted ${from} did not start again. Its last log lines are above.")
         fi
     fi
     # ProtoMap may change a migration in place, so a release whose migrations differ cannot use the database.
     if [ "$status" -eq 3 ]; then
-        fail "ProtoMap Server ${release} cannot use this database's schema." ${running[@]+"${running[@]}"} \
+        fail "ProtoMap Self-Hosted ${release} cannot use this database's schema." ${running[@]+"${running[@]}"} \
             "To run ${release}, back up any data to keep, then start over with:" \
             "  ${scripts}/uninstall.sh${name_option}" "  ${scripts}/install.sh${name_option}" \
             "Starting over deletes every organization, account, and scan."
@@ -452,18 +456,18 @@ fi
 
 # The database is the new release's now, so the previous release's definition goes.
 rm -f compose.yaml.previous
-if ! step "Starting ProtoMap Server ${release}" \
+if ! step "Starting ProtoMap Self-Hosted ${release}" \
     start_services "$server_scale" "$worker_scale" --force-recreate --remove-orphans; then
     show_server_log
     # The database is migrated already, so the previous release, which refuses its schema, cannot start again.
-    fail "ProtoMap Server ${release} did not start, and its database is already migrated for it." \
+    fail "ProtoMap Self-Hosted ${release} did not start, and its database is already migrated for it." \
         "Fix the error above, then run ${scripts}/upgrade.sh${name_option} again."
 fi
-say "ProtoMap Server ${release} is now running at ${url}."
+say "ProtoMap Self-Hosted ${release} is now running at ${url}."
 install_cli
 # Another release may read scans of another format, or analyze code anew: the platform marks each repository that it
 # needs scanned again, and an older CLI on another computer may be refused until it updates.
-say "" "ProtoMap Server is upgraded. Next:" "" \
+say "" "ProtoMap Self-Hosted is upgraded. Next:" "" \
     "  1. Rescan each repository that ProtoMap marks \"Rescan Required\". Your organization sees" \
     "     the new scans once every marked repository is rescanned or removed." \
     "  2. On other computers, update the ProtoMap CLI to the latest version:" \

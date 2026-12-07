@@ -387,7 +387,7 @@
     Write-Host ''
     Write-Host "     ${Bold}protomap login$Reset"
     Write-Host ''
-    Write-Host '     For a self-hosted ProtoMap Server, add --server=<URL>.'
+    Write-Host '     For self-hosted ProtoMap, add --server=<URL>.'
     Write-Host ''
     Write-Host '  2. Add ProtoMap to your coding agent, such as Claude Code:'
     Write-Host ''

@@ -1,14 +1,14 @@
 # syntax=docker/dockerfile:1
-# The release image, hounddogai/protomap on Docker Hub, which self-hosted installations run. It holds the server, which
-# answers the API and serves the platform UI, and the worker, which runs background jobs and serves the job queue
-# dashboard. It runs the server's binary, whose first argument selects its role ("server", the default, "migrate",
-# "health", or the cloud's "admin"); the worker's binary is /usr/local/bin/protomap-worker, which a container runs in
-# place of the entrypoint. Environment variables configure both. The final stage is distroless: it holds the binaries
-# and the C runtime they link, with no shell or package manager, and runs as an unprivileged user.
+# The release image, hounddogai/protomap-self-hosted on Docker Hub, which self-hosted installations run. It holds the
+# server, which answers the API and serves the platform UI, and the worker, which runs background jobs and serves the
+# job queue dashboard. It runs the server's binary, whose first argument selects its role ("server", the default,
+# "migrate", "health", or the cloud's "admin"); the worker's binary is /usr/local/bin/protomap-worker, which a container
+# runs in place of the entrypoint. Environment variables configure both. The final stage is distroless: it holds the
+# binaries and the C runtime they link, with no shell or package manager, and runs as an unprivileged user.
 # The platform's setup steps install the latest CLI release, which keeps itself up to date.
 # .github/workflows/deploy-self-hosted.yml builds it from the repository root:
-#   docker build -f public/server/Dockerfile --build-arg PROTOMAP_VERSION=<version> \
-#     -t hounddogai/protomap:<version> .
+#   docker build -f public/self-hosted/Dockerfile --build-arg PROTOMAP_VERSION=<version> \
+#     -t hounddogai/protomap-self-hosted:<version> .
 # Releases build without caches, so nothing a build of another branch cached can end up in them.
 
 FROM node:26-trixie-slim AS ui

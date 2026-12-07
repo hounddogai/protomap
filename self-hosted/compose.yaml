@@ -1,17 +1,18 @@
-# ProtoMap Server.
+# ProtoMap Self-Hosted.
 #
 # Quick start, from the root of the clone:
-#   1. ./server/scripts/install.sh (copies this file to ~/.protomap/server/protomap, writes .env there with secrets and
-#      a setup key, starts the services, and installs the CLI)
+#   1. ./self-hosted/scripts/install.sh (copies this file to ~/.protomap/self-hosted/protomap, writes .env there with
+#      secrets and a setup key, starts the services, and installs the CLI)
 #   2. Open http://localhost:3300, enter the setup key the installer printed, and name your organization and create its
 #      owner.
-# Upgrade with ./server/scripts/upgrade.sh, and remove ProtoMap with ./server/scripts/uninstall.sh. The scripts run the
-# same from any folder.
+# Upgrade with ./self-hosted/scripts/upgrade.sh, and remove ProtoMap with ./self-hosted/scripts/uninstall.sh. The
+# scripts run the same from any folder.
 #
-# The services run the image hounddogai/protomap from Docker Hub, the latest release unless PROTOMAP_VERSION names
-# another. The server and the worker scale out, each replica taking database connections of its own (see
+# The services run the image hounddogai/protomap-self-hosted from Docker Hub, the latest release unless PROTOMAP_VERSION
+# names another. The server and the worker scale out, each replica taking database connections of its own (see
 # PROTOMAP_DATABASE_CONNECTIONS in .env.example); the proxy spreads requests across the server's replicas:
-#   docker compose --file ~/.protomap/server/protomap/compose.yaml up --detach --wait --scale server=2 --scale worker=2
+#   docker compose --file ~/.protomap/self-hosted/protomap/compose.yaml up --detach --wait --scale server=2 \
+#     --scale worker=2
 #
 # Set PROTOMAP_PORT to change the published port, and PROTOMAP_BIND_ADDRESS=127.0.0.1 to accept connections only from
 # the Docker host, the computer that runs this stack. A CLI logged in at the old port stays pointed there, so log in
@@ -30,19 +31,19 @@ name: protomap
 # selects its role, and the worker runs its own binary instead. They have no container names and publish no ports, so
 # they scale; the proxy is the way in.
 x-protomap: &protomap
-  image: hounddogai/protomap:${PROTOMAP_VERSION:-latest}
+  image: hounddogai/protomap-self-hosted:${PROTOMAP_VERSION:-latest}
   restart: unless-stopped
   security_opt:
     - no-new-privileges:true
 
 # The configuration of the server and the worker.
 x-protomap-environment: &protomap-environment
-  PROTOMAP_DATABASE_URL: ${PROTOMAP_DATABASE_URL:?is required. Run ./server/scripts/install.sh or provide a postgres:// or postgresql:// URL}
+  PROTOMAP_DATABASE_URL: ${PROTOMAP_DATABASE_URL:?is required. Run ./self-hosted/scripts/install.sh or provide a postgres:// or postgresql:// URL}
   PROTOMAP_SETUP_KEY: ${PROTOMAP_SETUP_KEY:-}
   PROTOMAP_INITIAL_API_KEY_ID: ${PROTOMAP_INITIAL_API_KEY_ID:-}
   PROTOMAP_INITIAL_API_KEY_HASH: ${PROTOMAP_INITIAL_API_KEY_HASH:-}
   PROTOMAP_ADMIN_PASSWORD: ${PROTOMAP_ADMIN_PASSWORD:-}
-  PROTOMAP_SECRET_KEY: ${PROTOMAP_SECRET_KEY:?is required. Run ./server/scripts/install.sh or generate one with openssl rand -hex 32}
+  PROTOMAP_SECRET_KEY: ${PROTOMAP_SECRET_KEY:?is required. Run ./self-hosted/scripts/install.sh or generate one with openssl rand -hex 32}
   PROTOMAP_ARTIFACT_CACHE_MB: ${PROTOMAP_ARTIFACT_CACHE_MB:-}
   PROTOMAP_QUERY_MEMORY_MB: ${PROTOMAP_QUERY_MEMORY_MB:-}
   PROTOMAP_DATABASE_CONNECTIONS: ${PROTOMAP_DATABASE_CONNECTIONS:-}
@@ -68,7 +69,7 @@ x-protomap-environment: &protomap-environment
 services:
   postgres:
     container_name: ${COMPOSE_PROJECT_NAME:-protomap}-postgres
-    image: postgres:18.6-alpine
+    image: postgres:18.7-alpine
     profiles: ["postgres"]
     # Twice PostgreSQL's default connections, for two server and two worker replicas at the default settings (see
     # PROTOMAP_DATABASE_CONNECTIONS in .env.example).
@@ -79,7 +80,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-protomap}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-protomap}
     # Only the Docker host reaches it. Without PROTOMAP_POSTGRES_PORT, Docker picks the port; find it with:
-    # docker compose --file ~/.protomap/server/protomap/compose.yaml port postgres 5432
+    # docker compose --file ~/.protomap/self-hosted/protomap/compose.yaml port postgres 5432
     ports:
       - "127.0.0.1:${PROTOMAP_POSTGRES_PORT:-}:5432"
     volumes:
@@ -133,7 +134,7 @@ services:
   # only.
   proxy:
     container_name: ${COMPOSE_PROJECT_NAME:-protomap}-proxy
-    image: caddy:2.11.6-alpine
+    image: caddy:2.11.9-alpine
     restart: unless-stopped
     configs:
       - source: caddyfile

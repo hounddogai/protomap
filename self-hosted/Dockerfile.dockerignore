@@ -1,4 +1,4 @@
-# The build context of public/server/Dockerfile is the repository root. Send only what the image needs.
+# The build context of public/self-hosted/Dockerfile is the repository root. Send only what the image needs.
 *
 !Cargo.toml
 !Cargo.lock

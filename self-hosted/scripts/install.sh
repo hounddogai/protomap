@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# Installer for ProtoMap Server: asks for each choice its options do not give, writes the installation's compose.yaml
-# and its .env, with secrets and a setup key, to ~/.protomap/server/<name>, starts the services, and installs the
-# latest ProtoMap CLI. It runs the same from any folder.
+# Installer for ProtoMap Self-Hosted: asks for each choice its options do not give, writes the installation's
+# compose.yaml and its .env, with secrets and a setup key, to ~/.protomap/self-hosted/<name>, starts the services, and
+# installs the latest ProtoMap CLI. It runs the same from any folder.
 
 set -euo pipefail
 
@@ -45,10 +45,10 @@ shorten() {
 }
 
 # This script's folder in a clone of the repository, found through any symbolic links to the script, so that the script
-# runs the same from any folder and by any path. The clone's server folder has the compose.yaml it installs.
+# runs the same from any folder and by any path. The clone's self-hosted folder has the compose.yaml it installs.
 script="${BASH_SOURCE[0]:-}"
 [ -f "$script" ] || fail "Run this script from a clone of the repository:" \
-    "  git clone https://github.com/hounddogai/protomap.git" "  protomap/server/scripts/install.sh"
+    "  git clone https://github.com/hounddogai/protomap.git" "  protomap/self-hosted/scripts/install.sh"
 while [ -L "$script" ]; do
     link="$(readlink "$script")"
     case "$link" in
@@ -61,12 +61,12 @@ release_compose="$(dirname "$script_folder")/compose.yaml"
 scripts="$(shorten "$script_folder")"
 # This user's installations, each in a folder named after its Docker Compose project, with its compose.yaml, its .env,
 # and the backups uninstall.sh makes. No clone holds them, so the scripts of any clone find them.
-installations="${HOME}/.protomap/server"
+installations="${HOME}/.protomap/self-hosted"
 
 usage() {
     say "Usage: $0 [--trial | --production] [--port=PORT] [--dashboard-port=PORT] [--name=NAME]" \
         "       [--replace-login]" "" \
-        "Installs ProtoMap Server. Asks for any setting not passed as an option." "" \
+        "Installs ProtoMap Self-Hosted. Asks for any setting not passed as an option." "" \
         "  --trial                Bundled PostgreSQL, with the ProtoMap CLI set up" \
         "  --production           External PostgreSQL 18+. Its URL comes from PROTOMAP_DATABASE_URL," \
         "                         or the installer asks for it" \
@@ -74,7 +74,7 @@ usage() {
         "  --dashboard-port=PORT  The job queue dashboard's port, on 127.0.0.1 only [default: 8801; if it is" \
         "                         taken, the installer asks for another]" \
         "  --name=NAME            The Docker Compose project name, which must be unused, and the name of the" \
-        "                         installation's folder in ~/.protomap/server [default: protomap]" \
+        "                         installation's folder in ~/.protomap/self-hosted [default: protomap]" \
         "  --replace-login        With --trial, log the CLI in to this server without asking, even if it is" \
         "                         logged in to another server. The other login is backed up" "" \
         "PROTOMAP_DASHBOARD_PORT and COMPOSE_PROJECT_NAME also set the dashboard port and project name." \
@@ -137,13 +137,13 @@ is_loopback_url() {
     esac
 }
 
-# Prints why ProtoMap Server cannot use the PostgreSQL URL $1, or nothing when it can.
+# Prints why ProtoMap Self-Hosted cannot use the PostgreSQL URL $1, or nothing when it can.
 database_url_problem() {
     case "$1" in
         *"'"*) say "Percent-encode single quotes in the URL." ;;
         postgres://* | postgresql://*)
             if is_loopback_url "$1"; then
-                say "ProtoMap Server runs in containers, where localhost does not reach this computer." \
+                say "ProtoMap Self-Hosted runs in containers, where localhost does not reach this computer." \
                     "Use the database server's network address instead." \
                     "If PostgreSQL runs on this computer, it must also listen on that address" \
                     "and accept connections from Docker's networks."
@@ -153,9 +153,9 @@ database_url_problem() {
     esac
 }
 
-# Prints why ProtoMap Server cannot use port $1, or nothing when it can. A port that a program on this computer already
-# accepts connections on, such as a development server, is in use. Browsers refuse to open the ports Chrome and Firefox
-# block, such as 6000.
+# Prints why ProtoMap Self-Hosted cannot use port $1, or nothing when it can. A port that a program on this computer
+# already accepts connections on, such as a development server, is in use. Browsers refuse to open the ports Chrome and
+# Firefox block, such as 6000.
 port_problem() {
     case "$1" in
         "" | *[!0-9]* | ??????*)
@@ -180,7 +180,7 @@ port_problem() {
     fi
 }
 
-# Prints why ProtoMap Server cannot use the Docker Compose project name $1, or nothing when it can. Containers and
+# Prints why ProtoMap Self-Hosted cannot use the Docker Compose project name $1, or nothing when it can. Containers and
 # volumes are named after the project, so a name another installation uses, even a stopped one, would put this one's
 # settings on its containers and its database, and its scripts would act on both.
 project_problem() {
@@ -194,7 +194,7 @@ project_problem() {
     esac
     [ "$1" = protomap ] || option=" --name=$1"
     if [ -e "${installations}/$1/.env" ] || [ -L "${installations}/$1/.env" ]; then
-        say "ProtoMap Server \"$1\" is already installed in $(shorten "${installations}/$1")." \
+        say "ProtoMap Self-Hosted \"$1\" is already installed in $(shorten "${installations}/$1")." \
             "To upgrade it, run ${scripts}/upgrade.sh${option}." \
             "To start over, run ${scripts}/uninstall.sh${option}," "then ${scripts}/install.sh${option}."
         return
@@ -278,11 +278,13 @@ hash_secret() {
     fi
 }
 
-# Prints the release of ProtoMap Server that compose.yaml runs, from its image's label. Run after the image is pulled.
+# Prints the release of ProtoMap Self-Hosted that compose.yaml runs, from its image's label. Run after the image is
+# pulled.
 server_release() {
     local images image
     images="$(docker compose config --images)"
-    image="$(grep -m 1 'hounddogai/protomap' <<< "$images")" || fail "compose.yaml does not run hounddogai/protomap."
+    image="$(grep -m 1 'hounddogai/protomap-self-hosted' <<< "$images")" ||
+        fail "compose.yaml does not run hounddogai/protomap-self-hosted."
     docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$image"
 }
 
@@ -345,7 +347,7 @@ done
 env_temp=""
 trap '[ -z "$env_temp" ] || rm -f "$env_temp"' EXIT
 
-title "Installing ProtoMap Server..."
+title "Installing ProtoMap Self-Hosted..."
 command -v docker > /dev/null 2>&1 ||
     fail "Docker is required but was not found." "Install Docker first: https://docs.docker.com/get-docker/"
 docker compose version > /dev/null 2>&1 ||
@@ -415,7 +417,7 @@ database_url=""
 if [ "$install_type" = "2" ] && [ -n "${PROTOMAP_DATABASE_URL:-}" ]; then
     database_url="$PROTOMAP_DATABASE_URL"
     problem="$(database_url_problem "$database_url")"
-    [ -z "$problem" ] || fail "ProtoMap Server cannot use PROTOMAP_DATABASE_URL." "$problem"
+    [ -z "$problem" ] || fail "ProtoMap Self-Hosted cannot use PROTOMAP_DATABASE_URL." "$problem"
 elif [ "$install_type" = "2" ]; then
     say "" "Enter the PostgreSQL URL, in this form:" "  postgres://USER:PASSWORD@HOST:PORT/DATABASE" ""
     while :; do
@@ -514,7 +516,7 @@ say ""
 step "Pulling images" docker compose pull --quiet ||
     fail "Cannot pull images." "Fix the error above." \
         "Then run ${scripts}/uninstall.sh${name_option} and ${scripts}/install.sh${name_option}."
-if ! step "Starting ProtoMap Server" start_services 1 1; then
+if ! step "Starting ProtoMap Self-Hosted" start_services 1 1; then
     # The services' states and the server's last log lines, which say why it did not start, such as a database it
     # cannot reach.
     docker compose ps --all || true
@@ -523,11 +525,11 @@ if ! step "Starting ProtoMap Server" start_services 1 1; then
     say ""
     hint="Fix the error above."
     [ "$install_type" = "1" ] || hint="Fix the error above, for example in the PostgreSQL URL."
-    fail "ProtoMap Server did not start." "$hint" \
+    fail "ProtoMap Self-Hosted did not start." "$hint" \
         "Then run ${scripts}/uninstall.sh${name_option} and ${scripts}/install.sh${name_option}."
 fi
 release="$(server_release)"
-say "ProtoMap Server ${release} is now running at ${url}."
+say "ProtoMap Self-Hosted ${release} is now running at ${url}."
 # The login's key exists only here until it is saved, so it is saved before the CLI is installed.
 if [ -n "$is_login_replaced" ]; then
     mkdir -p "$cli_data_dir"
@@ -542,7 +544,7 @@ if [ -n "$is_login_replaced" ]; then
 fi
 install_cli
 
-say "" "ProtoMap Server is installed. Next:" ""
+say "" "ProtoMap Self-Hosted is installed. Next:" ""
 if [ -t 1 ]; then
     say "  1. Open ${url} and enter this one-time setup key:" "" "     ${color_bold}${setup_key}${color_reset}" ""
 else
@@ -560,12 +562,12 @@ if [ -n "$is_login_replaced" ]; then
     fi
 else
     if [ -z "$cli_installed" ]; then
-        say "  2. Install the ProtoMap CLI, open a new terminal, log in to ProtoMap Server," \
+        say "  2. Install the ProtoMap CLI, open a new terminal, log in to ProtoMap Self-Hosted," \
             "     and scan a repository:"
     elif [ -n "$cli_ready" ]; then
-        say "  2. Log in to ProtoMap Server, and scan a repository:"
+        say "  2. Log in to ProtoMap Self-Hosted, and scan a repository:"
     else
-        say "  2. Open a new terminal, log in to ProtoMap Server, and scan a repository:"
+        say "  2. Open a new terminal, log in to ProtoMap Self-Hosted, and scan a repository:"
     fi
     [ -z "$has_other_login" ] || say "     (Logging in replaces the CLI's login to ${previous_url:-another server}.)"
 fi

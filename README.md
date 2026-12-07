@@ -4,7 +4,7 @@ ProtoMap by HoundDog.ai maps your gRPC services: which services call which, thro
 down to every call site. Run it on your own infrastructure, explore your architecture in its platform, ask its assistant
 what a change would break, and give the same graph to coding agents such as Claude Code.
 
-![The services of a scanned repository, and how they call each other](server/images/service-sphere.png)
+![The services of a scanned repository, and how they call each other](self-hosted/images/service-sphere.png)
 
 ## What you can do
 
@@ -21,22 +21,22 @@ what a change would break, and give the same graph to coding agents such as Clau
 ProtoMap reads `.proto` files and the gRPC code that serves and calls them in Go, C#, Java, JavaScript, Kotlin, Python,
 Rust, Swift, and TypeScript.
 
-![CheckoutService and the services it depends on](server/images/service-detail.png)
+![CheckoutService and the services it depends on](self-hosted/images/service-detail.png)
 
-![Every call site of ProductCatalogService/GetProduct](server/images/call-sites.png)
+![Every call site of ProductCatalogService/GetProduct](self-hosted/images/call-sites.png)
 
-## Install ProtoMap Server
+## Install ProtoMap Self-Hosted
 
 ```shell
 git clone https://github.com/hounddogai/protomap
 cd protomap
-./server/scripts/install.sh
+./self-hosted/scripts/install.sh
 ```
 
 Open the address the installer prints, enter the one-time setup key it prints, and create your organization and its
 owner. Setup then connects an AI provider for the assistant, such as Anthropic or OpenAI, with your own API key. The
-installer also installs the CLI on its computer. [`server/README.md`](server/README.md) covers the requirements,
-options, configuration, upgrades, and uninstalling.
+installer also installs the CLI on its computer. [`self-hosted/README.md`](self-hosted/README.md) covers the
+requirements, options, configuration, upgrades, and uninstalling.
 
 ## Install the CLI
 
@@ -62,6 +62,26 @@ command uses it. It does not update itself in CI, in containers, or when install
 administrator. Run `protomap update` to update now, `protomap update --auto off` or `--auto on` to turn automatic
 updates off or on, and `protomap update --rollback` to go back to the version an update replaced.
 `PROTOMAP_DISABLE_AUTOUPDATE=1` turns automatic updates off for one command or a whole environment.
+
+### Docker
+
+The `hounddogai/protomap` image runs the CLI on Linux (amd64 and arm64) without installing it. Mount the root of a Git
+checkout at `/data`, the image's working directory, and pass `PROTOMAP_URL` and `PROTOMAP_API_KEY`:
+
+```shell
+docker run --rm -v "$PWD:/data" -e PROTOMAP_URL -e PROTOMAP_API_KEY hounddogai/protomap protomap scan
+```
+
+- Pass `--no-upload` to scan without `PROTOMAP_URL` or `PROTOMAP_API_KEY`.
+- Uploaded repositories should have a Git remote; for a repository without one, mount it at a distinct path
+  (`-v "$PWD:/data/<name>" -w /data/<name>`) so separate repositories do not share the `/data` identity.
+- For Go repositories that import generated gRPC code from dependencies, mount the module cache read-only:
+  `-v "$(go env GOMODCACHE):/root/go/pkg/mod:ro"`.
+- Pass `--proto-path` with its mounted folder on every run, since `--rm` discards saved paths.
+- To reach a self-hosted server running on `localhost` on the Docker host, use `--network host` (Linux) or
+  `http://host.docker.internal:<port>` (Docker Desktop).
+- The image never updates itself. Pin a tag matching your server's release, or pull `latest` again when a new release
+  ships.
 
 ## Scan your repositories
 

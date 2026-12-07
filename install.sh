@@ -21,7 +21,7 @@
 # installed CLI. Windows installs with install.ps1 instead.
 #
 # PROTOMAP_INSTALL_BRIEF=1 says only where the CLI went, and how it reaches the PATH, for an installer that runs this
-# one as a step of its own, such as ProtoMap Server's.
+# one as a step of its own, such as ProtoMap Self-Hosted's.
 #
 # PROTOMAP_RELEASES_URL replaces https://github.com/hounddogai/protomap/releases, and PROTOMAP_RELEASES_MIRROR_URL the
 # copy, https://storage.googleapis.com/protomap-releases, or set empty, turns it off. Each serves the same paths, as a
@@ -245,7 +245,7 @@ else
     if [ -n "${version}" ]; then
         if "${home}/bin/protomap" update --auto off > /dev/null 2>&1; then
             updates="Automatic updates are off. The CLI stays at ${reported}."
-            # An installer that runs this one briefly, such as ProtoMap Server's, leaves the hint out.
+            # An installer that runs this one briefly, such as ProtoMap Self-Hosted's, leaves the hint out.
             [ -n "${brief}" ] || updates="${updates} To turn them on, run: protomap update --auto on"
         fi
     elif [ -f "${home}/settings.json" ] && grep -q '"automatic": false' "${home}/settings.json" &&
@@ -320,6 +320,6 @@ esac
 say '' "${next}" '' \
     '  1. Log in to ProtoMap:' '' \
     "     ${bold}protomap login${reset}" '' \
-    '     For a self-hosted ProtoMap Server, add --server=<URL>.' '' \
+    '     For self-hosted ProtoMap, add --server=<URL>.' '' \
     '  2. Add ProtoMap to your coding agent, such as Claude Code:' '' \
     "     ${bold}claude mcp add -s user protomap -- protomap mcp serve${reset}"

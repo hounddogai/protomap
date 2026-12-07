@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# Interactive uninstall for ProtoMap Server: removes the installation and its data, and keeps the CLI. It puts back the
-# CLI login that a trial installation replaced. It uninstalls an installation in ~/.protomap/server, and runs the same
-# from any folder.
+# Interactive uninstall for ProtoMap Self-Hosted: removes the installation and its data, and keeps the CLI. It puts back
+# the CLI login that a trial installation replaced. It uninstalls an installation in ~/.protomap/self-hosted, and runs
+# the same from any folder.
 
 set -euo pipefail
 
@@ -47,7 +47,7 @@ shorten() {
 # runs the same from any folder and by any path.
 script="${BASH_SOURCE[0]:-}"
 [ -f "$script" ] || fail "Run this script from a clone of the repository:" \
-    "  git clone https://github.com/hounddogai/protomap.git" "  protomap/server/scripts/uninstall.sh"
+    "  git clone https://github.com/hounddogai/protomap.git" "  protomap/self-hosted/scripts/uninstall.sh"
 while [ -L "$script" ]; do
     link="$(readlink "$script")"
     case "$link" in
@@ -58,13 +58,13 @@ done
 scripts="$(shorten "$(cd "$(dirname "$script")" && pwd -P)")"
 # This user's installations, each in a folder named after its Docker Compose project, with its compose.yaml, its .env,
 # and the backups this script makes. No clone holds them, so the scripts of any clone find them.
-installations="${HOME}/.protomap/server"
+installations="${HOME}/.protomap/self-hosted"
 
 usage() {
     say "Usage: $0 [--name=NAME]" "" \
-        "Uninstalls ProtoMap Server and deletes its data, after offering to back it up." "" \
+        "Uninstalls ProtoMap Self-Hosted and deletes its data, after offering to back it up." "" \
         "  --name=NAME  The installation to uninstall, by its Docker Compose project name. Needed only when" \
-        "               ~/.protomap/server holds several"
+        "               ~/.protomap/self-hosted holds several"
 }
 
 # Leaves in installation the folder of the installation named $1, or else of this user's only one, or nothing when
@@ -94,9 +94,9 @@ find_installation() {
     esac
 }
 
-# Prints each ProtoMap Server that Docker has from outside this user's installations, such as another user's, as its
-# Docker Compose project and the folder it was installed from. The image a container was created from keeps its name
-# even after its tag moves to a newer image. Keep it in step with upgrade.sh.
+# Prints each ProtoMap Self-Hosted installation that Docker has from outside this user's installations, such as another
+# user's, as its Docker Compose project and the folder it was installed from. The image a container was created from
+# keeps its name even after its tag moves to a newer image. Keep it in step with upgrade.sh.
 other_installations() {
     local containers image project folder
     local format='{{ .Config.Image }} {{ index .Config.Labels "com.docker.compose.project" }} '
@@ -107,7 +107,10 @@ other_installations() {
     # shellcheck disable=SC2086
     docker inspect --format "$format" $containers |
         while read -r image project folder; do
-            case "$image" in hounddogai/protomap | hounddogai/protomap[:@]*) ;; *) continue ;; esac
+            case "$image" in
+                hounddogai/protomap-self-hosted | hounddogai/protomap-self-hosted[:@]*) ;;
+                *) continue ;;
+            esac
             case "$folder" in "${installations}"/*) continue ;; esac
             printf '  "%s", from %s\n' "$project" "$folder"
         done | sort -u
@@ -141,7 +144,7 @@ WORKING_DIR_LABEL='{{ index .Config.Labels "com.docker.compose.project.working_d
 check_project_folder() {
     local containers folders working_dir recorded
     containers="$(docker compose ps --all --quiet)" ||
-        fail "Cannot list the containers of ProtoMap Server." \
+        fail "Cannot list the containers of ProtoMap Self-Hosted." \
             "Fix the error above, then run ${scripts}/uninstall.sh${name_option} again."
     [ -n "$containers" ] || return 0
     # Each container ID is a word of its own.
@@ -192,17 +195,18 @@ for option in "$@"; do
     esac
 done
 
-title "Uninstalling ProtoMap Server..."
+title "Uninstalling ProtoMap Self-Hosted..."
 command -v docker > /dev/null 2>&1 ||
     fail "Docker is required but was not found." "Install Docker first: https://docs.docker.com/get-docker/"
 docker compose version > /dev/null 2>&1 ||
     fail "Docker Compose v2 is required but was not found." "Update Docker, or install Docker Compose."
 find_installation "$name"
 if [ -z "$installation" ]; then
-    missing="No ProtoMap Server installation found in $(shorten "$installations")."
-    [ -z "$name" ] || missing="No ProtoMap Server installation named \"${name}\" found in $(shorten "$installations")."
+    missing="No ProtoMap Self-Hosted installation found in $(shorten "$installations")."
+    [ -z "$name" ] ||
+        missing="No ProtoMap Self-Hosted installation named \"${name}\" found in $(shorten "$installations")."
     others="$(other_installations)" || others=""
-    [ -z "$others" ] || fail "$missing" "Docker has ProtoMap Server containers that were installed elsewhere:" \
+    [ -z "$others" ] || fail "$missing" "Docker has ProtoMap Self-Hosted containers that were installed elsewhere:" \
         "$others" "To uninstall one, run this script as the user who installed it."
     say "" "$missing" "Nothing to uninstall."
     exit 0
@@ -266,7 +270,7 @@ say "  - Keep the ProtoMap CLI and the Docker images."
 [ -n "$bundled" ] ||
     say "" "The external PostgreSQL database keeps its data." "To install again, use a new or empty database."
 say ""
-read -r -p "${color_prompt}Uninstall ProtoMap Server? [y/N]:${color_reset} " || true
+read -r -p "${color_prompt}Uninstall ProtoMap Self-Hosted? [y/N]:${color_reset} " || true
 case "${REPLY:-n}" in
     y | Y | yes | YES) ;;
     *)
@@ -294,7 +298,7 @@ if [ -n "$back_up" ] && [ -n "$has_database" ]; then
     if ! step "Backing up the database" dump_database "$dump"; then
         rm -f "$dump"
         fail "Cannot back up the database. Nothing was removed." \
-            "Start ProtoMap Server with: docker compose --file ${shown}/compose.yaml up --detach --wait" \
+            "Start ProtoMap Self-Hosted with: docker compose --file ${shown}/compose.yaml up --detach --wait" \
             "Then run ${scripts}/uninstall.sh${name_option} again." \
             "To uninstall without a backup instead, run it again and answer n to the backup question."
     fi
@@ -330,4 +334,4 @@ elif [ -n "$previous_login" ]; then
         "It is saved in:" "  $(shorten "$previous_login")"
 fi
 
-say "" "ProtoMap Server is uninstalled." "To reinstall, run ${scripts}/install.sh${name_option}."
+say "" "ProtoMap Self-Hosted is uninstalled." "To reinstall, run ${scripts}/install.sh${name_option}."
