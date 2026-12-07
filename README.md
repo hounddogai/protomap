@@ -33,10 +33,11 @@ cd protomap
 ./self-hosted/scripts/install.sh
 ```
 
-Open the address the installer prints, enter the one-time setup key it prints, and create your organization and its
-owner. Setup then connects an AI provider for the assistant, such as Anthropic or OpenAI, with your own API key. The
-installer also installs the CLI on its computer. [`self-hosted/README.md`](self-hosted/README.md) covers the
-requirements, options, configuration, upgrades, and uninstalling.
+The installer starts ProtoMap Self-Hosted with the `hounddogai/protomap-self-hosted` Docker image and installs the CLI
+on its computer. Open the address it prints, enter the one-time setup key it prints, and create your organization and
+its owner. Setup then connects an AI provider for the assistant, such as Anthropic or OpenAI, with your own API key.
+[`self-hosted/README.md`](self-hosted/README.md) covers the requirements, options, configuration, upgrades, and
+uninstalling.
 
 ## Install the CLI
 

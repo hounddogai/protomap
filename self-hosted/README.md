@@ -1,9 +1,9 @@
 # ProtoMap Self-Hosted
 
-Run ProtoMap in your own environment. The scripts in `self-hosted/scripts` run from any folder. Each installation keeps
-its `compose.yaml`, its settings, and its backups in `~/.protomap/self-hosted/<name>`
-(`~/.protomap/self-hosted/protomap` by default), so the scripts in any clone can find it. Run them as the user who
-installed it.
+Run ProtoMap in your own environment with the `hounddogai/protomap-self-hosted` Docker image. The scripts in
+`self-hosted/scripts` run from any folder. Each installation keeps its `compose.yaml`, its settings, and its backups in
+`~/.protomap/self-hosted/<name>` (`~/.protomap/self-hosted/protomap` by default), so the scripts in any clone can find
+it. Run them as the user who installed it.
 
 ![The services of a scanned repository, and how they call each other](images/service-sphere.png)
 
@@ -97,11 +97,11 @@ Then upgrade from your clone:
 git pull && ./self-hosted/scripts/upgrade.sh
 ```
 
-ProtoMap Self-Hosted runs the latest release unless `PROTOMAP_VERSION` in its `.env` names another, such as `1.2.3`. If
-its first database migration fails, the previous version starts again. If a later migration of the same upgrade fails,
-or the new version fails to start after its migrations, the server stays stopped, since the previous version cannot use
-the migrated database. Either way, fix the reported error and run the upgrade again, which goes on from where it
-stopped. The upgrade also installs the latest CLI.
+ProtoMap Self-Hosted runs the latest `hounddogai/protomap-self-hosted` release unless `PROTOMAP_VERSION` in its `.env`
+names another, such as `1.2.3`. If its first database migration fails, the previous version starts again. If a later
+migration of the same upgrade fails, or the new version fails to start after its migrations, the server stays stopped,
+since the previous version cannot use the migrated database. Either way, fix the reported error and run the upgrade
+again, which goes on from where it stopped. The upgrade also installs the latest CLI.
 
 After an upgrade to another release, scan again each repository that the platform marks "Rescan Required". Your
 organization sees the new scans once every marked repository is scanned again or removed. On other computers, a CLI
