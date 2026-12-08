@@ -115,6 +115,10 @@ global Git excludes and `.git/info/exclude` do not apply, so every computer scan
 `--no-upload` shows what a scan finds without a server or a login: it uploads nothing, contacts no server, and skips
 the update check. `--json` prints the result as JSON.
 
+Run `protomap info` (or `protomap info --json`) to inspect the CLI version, data directory, configured server URL,
+authentication status, and update settings without printing credentials. Pass `--debug` to any command to write debug
+logs to standard error, or `--no-color` to disable colored output.
+
 ProtoMap finds gRPC code through the `.proto` files that define it. When a repository uses an API whose `.proto` files
 live elsewhere, such as in another repository or where its build downloads them, name each folder with `--proto-path`:
 

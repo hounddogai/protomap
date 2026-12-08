@@ -122,6 +122,7 @@ services:
     environment:
       <<: *protomap-environment
       PROTOMAP_DASHBOARD_LISTEN: 0.0.0.0:8801
+      PROTOMAP_DASHBOARD_ALLOWED_HOSTS: ${PROTOMAP_DASHBOARD_ALLOWED_HOSTS:-}
     # Let jobs in flight finish: the worker's own shutdown grace is 30 seconds, and its job queue takes up to 17 more to
     # requeue the jobs it stopped, which a worker killed sooner leaves to its sweeper, using up their attempts.
     stop_grace_period: 60s
@@ -176,9 +177,8 @@ configs:
       # The API and the platform UI, spread across the server's replicas, which Docker's DNS lists. Every replica
       # serves every request: browsers get their events from whichever replica they reach.
       :3300 {
-      	# Compresses the JSON and the platform's files for browsers that accept it. Caddy sends a server-sent event
-      	# stream, such as the platform's events, as it is written, and flushes what it compressed with each flush.
-      	encode zstd gzip
+      	# Compression happens in protomap-server so SSE streams and BREACH-sensitive auth/secret responses stay
+      	# uncompressed while JSON API answers and UI assets are gzip-compressed.
       	reverse_proxy {
       		dynamic a server 8800 {
       			refresh 5s
