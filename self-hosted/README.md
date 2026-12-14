@@ -98,14 +98,17 @@ git pull && ./self-hosted/scripts/upgrade.sh
 ```
 
 ProtoMap Self-Hosted runs the latest `hounddogai/protomap-self-hosted` release unless `PROTOMAP_VERSION` in its `.env`
-names another, such as `1.2.3`. If its first database migration fails, the previous version starts again. If a later
-migration of the same upgrade fails, or the new version fails to start after its migrations, the server stays stopped,
-since the previous version cannot use the migrated database. Either way, fix the reported error and run the upgrade
-again, which goes on from where it stopped. The upgrade also installs the latest CLI.
+names another, such as `1.2.3`. If a database migration fails, the script tries to restart the previous release, which
+succeeds unless an earlier migration in the same run raised the database's schema compatibility floor. If the previous
+release cannot start again, or the new release fails to start after its migrations, the server stays stopped while you
+investigate. Either way, fix the reported error and run the upgrade again, which goes on from where it stopped. The
+upgrade also installs the latest CLI.
 
-After an upgrade to another release, scan again each repository that the platform marks "Rescan Required". Your
-organization sees the new scans once every marked repository is scanned again or removed. On other computers, a CLI
-that updates itself does so when the server asks it to. To update one now, run `protomap update`.
+Upgrades from `0.14.0` onward preserve existing scans without requiring a full rescan; installations from releases
+before `0.14.0` must start fresh with `uninstall.sh` and `install.sh`. On other computers, a CLI that updates itself
+holds back until the server supports any newer format, then updates automatically. To update one now, run
+`protomap update`. On ephemeral CI runners that install the CLI fresh on every job, pass `--version=<server-version>`
+to the install script (or pin the `hounddogai/protomap` image tag) if your server does not upgrade on the same schedule.
 
 The upgrade refuses a release older than the one running. To go back to one, first set `PROTOMAP_VERSION` in `.env` to
 that release, then restore the database backup made before upgrading from it into an empty database, as below: its last

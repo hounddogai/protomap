@@ -415,9 +415,10 @@ fi
 status=0
 step "Stopping ProtoMap Self-Hosted and migrating its database" migrate_database || status=$?
 if [ "$status" -ne 0 ]; then
-    # Each migration runs in a transaction of its own, so a failed one changes nothing, but those before it in the same
-    # run stay applied, and the previous release then refuses the schema. So it is said to run again only once its
-    # servers are healthy, which start alone first (see start_services).
+    # Each migration runs in a transaction of its own, so a failed one changes nothing, while earlier migrations in the
+    # same run stay applied. Additive migrations still let the previous release start again; a contract migration that
+    # raised schema_compatibility.min_migration does not. So it is reported as running only once its servers are healthy,
+    # which start alone first (see start_services).
     running=()
     # Without a release that runs, no definition is the running one's.
     [ -n "$from" ] || rm -f compose.yaml.previous
@@ -443,10 +444,12 @@ if [ "$status" -ne 0 ]; then
             running=("ProtoMap Self-Hosted ${from} did not start again. Its last log lines are above.")
         fi
     fi
-    # ProtoMap may change a migration in place, so a release whose migrations differ cannot use the database.
+    # Exit 3 means the database's schema floor or applied migration checksums do not match this release (for example,
+    # upgrading from a pre-0.14 installation or downgrading past a schema compatibility floor).
     if [ "$status" -eq 3 ]; then
         fail "ProtoMap Self-Hosted ${release} cannot use this database's schema." ${running[@]+"${running[@]}"} \
-            "To run ${release}, back up any data to keep, then start over with:" \
+            "Check the server log above for details. If you are moving from a pre-0.14 installation, back up any" \
+            "data to keep and start fresh with:" \
             "  ${scripts}/uninstall.sh${name_option}" "  ${scripts}/install.sh${name_option}" \
             "Starting over deletes every organization, account, and scan."
     fi
@@ -459,16 +462,13 @@ rm -f compose.yaml.previous
 if ! step "Starting ProtoMap Self-Hosted ${release}" \
     start_services "$server_scale" "$worker_scale" --force-recreate --remove-orphans; then
     show_server_log
-    # The database is migrated already, so the previous release, which refuses its schema, cannot start again.
+    # The database may have been migrated past the previous release's schema floor, so it is not restarted.
     fail "ProtoMap Self-Hosted ${release} did not start, and its database is already migrated for it." \
         "Fix the error above, then run ${scripts}/upgrade.sh${name_option} again."
 fi
 say "ProtoMap Self-Hosted ${release} is now running at ${url}."
 install_cli
-# Another release may read scans of another format, or analyze code anew: the platform marks each repository that it
-# needs scanned again, and an older CLI on another computer may be refused until it updates.
-say "" "ProtoMap Self-Hosted is upgraded. Next:" "" \
-    "  1. Rescan each repository that ProtoMap marks \"Rescan Required\". Your organization sees" \
-    "     the new scans once every marked repository is rescanned or removed." \
-    "  2. On other computers, update the ProtoMap CLI to the latest version:" \
-    "     protomap update"
+# On other computers, the CLI updates itself when logged in to an upgraded server, or can be updated manually.
+say "" "ProtoMap Self-Hosted is upgraded." "" \
+    "On other computers, update the ProtoMap CLI with:" \
+    "  protomap update"
