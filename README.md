@@ -96,7 +96,7 @@ protomap scan /path/to/repository
 `protomap login` opens ProtoMap in your browser so you can approve the login. The link works only once, so if another
 browser opens it first, such as another user's on the same computer, the login is refused and you need to run the
 command again. Without a browser, such as over SSH, or with `--no-open`, it prints a code to enter at
-`http://<your server>:3300/#/cli` on any computer. Afterward, check that it logged you in to the right account.
+`http://<your server>:3300/cli` on any computer. Afterward, check that it logged you in to the right account.
 `protomap logout` forgets the server and revokes this computer's key on it.
 
 A scan of a pushed commit on the primary branch, with no uncommitted changes, joins the graph everyone in your
