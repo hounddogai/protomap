@@ -141,7 +141,8 @@ is_loopback_url() {
 database_url_problem() {
     case "$1" in
         *"'"*) say "Percent-encode single quotes in the URL." ;;
-        postgres://* | postgresql://*)
+        *@*@* | *[\?\&]user=* | *[\?\&]password=*) say "Put credentials only before @ and percent-encode any @ in them." ;;
+        postgres://*:*@*/* | postgresql://*:*@*/*)
             if is_loopback_url "$1"; then
                 say "ProtoMap Self-Hosted runs in containers, where localhost does not reach this computer." \
                     "Use the database server's network address instead." \
@@ -149,7 +150,7 @@ database_url_problem() {
                     "and accept connections from Docker's networks."
             fi
             ;;
-        *) say "Use a URL that starts with postgres:// or postgresql://." ;;
+        *) say "Use a URL in the form postgres://USER:PASSWORD@HOST:PORT/DATABASE." ;;
     esac
 }
 
@@ -480,6 +481,8 @@ env_temp="$(mktemp "${installation}/.env.tmp.XXXXXX")"
     printf 'PROTOMAP_SETUP_KEY=%s\n' "$setup_key"
     printf 'PROTOMAP_ADMIN_PASSWORD=%s\n' "$(generate_secret 32)"
     printf 'PROTOMAP_SECRET_KEY=%s\n' "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+    printf 'PROTOMAP_DB_API_PASSWORD=%s\n' "$(generate_secret 32)"
+    printf 'PROTOMAP_DB_WORKER_PASSWORD=%s\n' "$(generate_secret 32)"
     printf 'PROTOMAP_PORT=%s\n' "$port"
     printf 'PROTOMAP_DASHBOARD_PORT=%s\n' "$dashboard_port"
     printf '# The Docker Compose project, which names the containers and volumes.\n'
@@ -491,9 +494,10 @@ env_temp="$(mktemp "${installation}/.env.tmp.XXXXXX")"
         printf 'POSTGRES_DB=protomap\n'
         # Compose expands these references when it reads the file.
         # shellcheck disable=SC2016
-        printf 'PROTOMAP_DATABASE_URL=%s\n' \
-            'postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}'
+        printf '%s\n' 'PROTOMAP_DATABASE_TARGET=postgres:5432/${POSTGRES_DB}' \
+            'PROTOMAP_DATABASE_URL=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${PROTOMAP_DATABASE_TARGET}'
     else
+        printf "PROTOMAP_DATABASE_TARGET='%s'\n" "${database_url#*@}"
         printf "PROTOMAP_DATABASE_URL='%s'\n" "$database_url"
     fi
     if [ -n "$api_key" ]; then

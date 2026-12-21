@@ -160,10 +160,21 @@ show_server_log() {
 # image is pulled.
 server_release() {
     local images image
-    images="$(docker compose --file "$release_compose" --project-directory "$installation" config --images)"
+    images="$(docker compose "${release_options[@]}" config --images)"
     image="$(grep -m 1 'hounddogai/protomap-self-hosted' <<< "$images")" ||
         fail "${release_compose} does not run hounddogai/protomap-self-hosted."
     docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$image"
+}
+
+# Read the last assignment in the format install.sh writes. Never execute .env as shell code.
+setting() {
+    local value
+    value="$(sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=[[:space:]]*//p" .env | tail -n 1)"
+    value="${value%$'\r'}"
+    case "$value" in
+        \'*\' | \"*\") value="${value:1:${#value}-2}" ;;
+    esac
+    printf '%s' "$value"
 }
 
 # Prints the release the running server container runs, or nothing when there is none.
@@ -299,7 +310,7 @@ start_services() {
 # Moves the server and the worker aside and migrates the database with the pulled release.
 migrate_database() {
     docker compose stop proxy server worker || return
-    docker compose run --rm --no-TTY server migrate
+    docker compose run --rm --no-TTY migrate
 }
 
 name=""
@@ -338,7 +349,7 @@ shown="$(shorten "$installation")"
 cd "$installation"
 # This installation's Docker Compose project, which install.sh writes to .env, and its definition of the services.
 # Docker Compose would take those that the shell sets first, which may name another installation.
-project="$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env | tail -n 1 | tr -d "\"'")"
+project="$(setting COMPOSE_PROJECT_NAME)"
 export COMPOSE_PROJECT_NAME="${project:-${name}}"
 export COMPOSE_FILE="${installation}/compose.yaml"
 check_project_folder
@@ -346,7 +357,7 @@ check_project_folder
 say "" "ProtoMap Self-Hosted is unavailable during database migration." "Back up your database first if needed."
 # Docker Compose reads PROTOMAP_VERSION from the environment before .env, but the next 'docker compose up' without it
 # would run the release .env names again, and migrate the database to it.
-pinned="$(sed -n 's/^PROTOMAP_VERSION=//p' .env | tail -n 1 | tr -d "\"'")"
+pinned="$(setting PROTOMAP_VERSION)"
 if [ -n "${PROTOMAP_VERSION:-}" ] && [ "$PROTOMAP_VERSION" != "${pinned:-latest}" ]; then
     say "" "PROTOMAP_VERSION=${PROTOMAP_VERSION} is set in the shell, but not in ${shown}/.env." \
         "A later 'docker compose up' would run ${pinned:-the latest release} instead." \
@@ -360,9 +371,44 @@ confirm "Upgrade ProtoMap Self-Hosted?" y || {
 }
 
 say ""
+# Through 0.15.0 the server and worker shared the owner's URL. Compose needs their new settings even to pull
+# images. Stage them privately until we know this is an upgrade, keeping any settings from an earlier attempt.
+release_env="${installation}/.env"
+for key in PROTOMAP_DATABASE_TARGET PROTOMAP_DB_API_PASSWORD PROTOMAP_DB_WORKER_PASSWORD; do
+    [ -z "$(setting "$key")" ] || continue
+    if [ "$release_env" = "${installation}/.env" ]; then
+        release_env="$(mktemp "${installation}/.env.upgrade.XXXXXX")"
+        trap 'rm -f "$release_env"' EXIT
+        cat .env > "$release_env"
+        printf '\n' >> "$release_env"
+    fi
+    if [ "$key" = PROTOMAP_DATABASE_TARGET ]; then
+        owner_url="$(setting PROTOMAP_DATABASE_URL)"
+        case "$owner_url" in
+            postgres://*:*@*/* | postgresql://*:*@*/*) target="${owner_url#*@}" ;;
+            *) target="" ;;
+        esac
+        # Keep Compose's database-name expansion for the bundled database. The installer single-quotes external
+        # URLs, including their connection options. Never copy user information into the shared target.
+        case "$target" in
+            "postgres:5432/\${POSTGRES_DB}") ;;
+            *@* | *"'"* | *[\?\&]user=* | *[\?\&]password=* | *"\${"*) target="" ;;
+            ?*/?*) target="'${target}'" ;;
+            *) target="" ;;
+        esac
+        [ -n "$target" ] || fail "Cannot determine the database host and path from PROTOMAP_DATABASE_URL." \
+            "Set PROTOMAP_DATABASE_TARGET in ${shown}/.env to HOST:PORT/DATABASE with any connection options," \
+            "without a username or password. Then run the upgrade again."
+        printf '%s=%s\n' "$key" "$target" >> "$release_env"
+    else
+        password="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+        printf '%s=%s\n' "$key" "$password" >> "$release_env"
+    fi
+done
+release_options=(--env-file "$release_env" --file "$release_compose" --project-directory "$installation")
 # The images of the clone's definition of the services, which becomes the installation's once its release is known to
 # be no older than the running one.
-step "Pulling images" docker compose --file "$release_compose" --project-directory "$installation" pull --quiet ||
+step "Pulling images" docker compose "${release_options[@]}" pull --quiet ||
     fail "Cannot pull images." "Fix the error above, then run ${scripts}/upgrade.sh${name_option} again."
 from="$(running_release)"
 release="$(server_release)"
@@ -373,18 +419,24 @@ if [ -n "$from" ] && is_older_release "$release" "$from"; then
         "To go back to an earlier version, set PROTOMAP_VERSION to it first, then restore a database" \
         "backup made while it was running into an empty database, as the README's Upgrade section says."
 fi
-# The running release's definition stays beside it until the database is migrated, so a failed upgrade restores it.
-# One that is already the release's, as after an interrupted upgrade, leaves the one kept before in place.
-if [ -f compose.yaml ] && ! cmp -s compose.yaml "$release_compose"; then
-    cp -p compose.yaml compose.yaml.previous
+# A pinned legacy image still needs the old definition and its original credentials.
+if [ "$from" != "$release" ] || [ "$release_env" = "${installation}/.env" ]; then
+    if [ "$release_env" != "${installation}/.env" ]; then
+        mv "$release_env" .env
+        trap - EXIT
+    fi
+    # Keep the running release's definition for recovery, including across an interrupted upgrade.
+    if [ -f compose.yaml ] && ! cmp -s compose.yaml "$release_compose"; then
+        cp -p compose.yaml compose.yaml.previous
+    fi
+    cp "$release_compose" compose.yaml
 fi
-cp "$release_compose" compose.yaml
 services="$(docker compose ps --all --format '{{.Service}}')"
 server_scale="$(grep -cx server <<< "$services" || true)"
 worker_scale="$(grep -cx worker <<< "$services" || true)"
 server_scale=$((server_scale > 0 ? server_scale : 1))
 worker_scale=$((worker_scale > 0 ? worker_scale : 1))
-port="$(sed -n 's/^PROTOMAP_PORT=//p' .env | tail -n 1 | tr -d "\"'")"
+port="$(setting PROTOMAP_PORT)"
 url="http://localhost:${port:-3300}"
 
 # The release that runs already needs no migration, and so no downtime: only the services that are not running start.

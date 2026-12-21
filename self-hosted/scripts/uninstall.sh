@@ -172,7 +172,7 @@ check_project_folder() {
 }
 
 # Writes the bundled database's dump to the file $1, which only this user may read. The dump drops what it holds before
-# it creates it, so it restores into the database of a fresh installation, which its server has migrated already.
+# it creates it, so it restores into the database of a fresh installation, which the migration job has already prepared.
 dump_database() {
     (
         umask 077

@@ -23,8 +23,9 @@ cd protomap
 The installer asks for the installation type and the server's port, 3300 by default:
 
 1. **Trial:** The quickest way to try ProtoMap. PostgreSQL is set up locally for you.
-2. **Production:** Connects ProtoMap to your own PostgreSQL 18 database. This option requires more setup and
-   maintenance.
+2. **Production:** Use a dedicated PostgreSQL 18 cluster. Supply the database owner's URL and give the owner
+   `CREATEROLE`. Only the migration service uses that account. It creates separate logins for the API and worker,
+   which PostgreSQL restricts to one organization at a time.
 
 To install without questions, such as from a script, give your choices as options:
 
@@ -82,8 +83,14 @@ the server is reached only over HTTPS. To count failed logins and other limits p
 
 ## Upgrade
 
-Back up your database first, because ProtoMap Self-Hosted is briefly unavailable while the upgrade runs. Upgrading keeps
-your configuration and data. To back up the bundled database of an installation named `protomap`:
+Back up your database and `.env` first. ProtoMap Self-Hosted is briefly unavailable during the upgrade.
+
+When upgrading from `0.14.0` or `0.15.0`, the script adds the database host and path and generates separate API and
+worker passwords in `.env`. If you use external PostgreSQL, make sure the installation has a dedicated cluster and
+the account in `PROTOMAP_DATABASE_URL` owns the database and has `CREATEROLE`. After the migration, going back to the
+previous release requires restoring the backup.
+
+To back up the bundled database of an installation named `protomap`:
 
 ```shell
 cd ~/.protomap/self-hosted/protomap
@@ -104,11 +111,11 @@ release cannot start again, or the new release fails to start after its migratio
 investigate. Either way, fix the reported error and run the upgrade again, which goes on from where it stopped. The
 upgrade also installs the latest CLI.
 
-Upgrades from `0.14.0` onward preserve existing scans without requiring a full rescan; installations from releases
+Upgrades from `0.14.0` onward preserve existing scans without requiring a full rescan. Installations from releases
 before `0.14.0` must start fresh with `uninstall.sh` and `install.sh`. On other computers, a CLI that updates itself
 holds back until the server supports any newer format, then updates automatically. To update one now, run
 `protomap update`. On ephemeral CI runners that install the CLI fresh on every job, pass `--version=<server-version>`
-to the install script (or pin the `hounddogai/protomap` image tag) if your server does not upgrade on the same schedule.
+to the installer (or pin the `hounddogai/protomap` image tag) if your server does not upgrade on the same schedule.
 
 The upgrade refuses a release older than the one running. To go back to one, first set `PROTOMAP_VERSION` in `.env` to
 that release, then restore the database backup made before upgrading from it into an empty database, as below: its last

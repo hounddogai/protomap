@@ -38,7 +38,6 @@ x-protomap: &protomap
 
 # The configuration of the server and the worker.
 x-protomap-environment: &protomap-environment
-  PROTOMAP_DATABASE_URL: ${PROTOMAP_DATABASE_URL:?is required. Run ./self-hosted/scripts/install.sh or provide a postgres:// or postgresql:// URL}
   PROTOMAP_SETUP_KEY: ${PROTOMAP_SETUP_KEY:-}
   PROTOMAP_INITIAL_API_KEY_ID: ${PROTOMAP_INITIAL_API_KEY_ID:-}
   PROTOMAP_INITIAL_API_KEY_HASH: ${PROTOMAP_INITIAL_API_KEY_HASH:-}
@@ -93,19 +92,30 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  # The API and the platform UI. Each replica migrates the database when it starts; the migrations take a lock, so
-  # replicas starting together apply them once.
-  server:
+  # Only this short-lived container receives the database owner's credentials.
+  migrate:
     <<: *protomap
-    command: server
-    environment: *protomap-environment
-    # `restart: true` makes `docker compose restart` restart it only once PostgreSQL is healthy again, and the worker
-    # once the server is, so neither fails to reach the database while it restarts.
+    restart: "no"
+    command: migrate
+    environment:
+      PROTOMAP_DATABASE_URL: ${PROTOMAP_DATABASE_URL:?set the migration URL}
+      PROTOMAP_DB_API_PASSWORD: ${PROTOMAP_DB_API_PASSWORD:?set the API database password}
+      PROTOMAP_DB_WORKER_PASSWORD: ${PROTOMAP_DB_WORKER_PASSWORD:?set the worker database password}
     depends_on:
       postgres:
         condition: service_healthy
-        restart: true
         required: false
+
+  # The API and the platform UI.
+  server:
+    <<: *protomap
+    command: server
+    environment:
+      <<: *protomap-environment
+      PROTOMAP_DATABASE_URL: postgres://protomap_api:${PROTOMAP_DB_API_PASSWORD}@${PROTOMAP_DATABASE_TARGET:?set the database host and path}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     # The image has no shell or HTTP client, so the server's binary asks the server itself.
     healthcheck:
       test: ["CMD", "/usr/local/bin/protomap-server", "health"]
@@ -120,6 +130,7 @@ services:
     entrypoint: ["/usr/local/bin/protomap-worker"]
     environment:
       <<: *protomap-environment
+      PROTOMAP_DATABASE_URL: postgres://protomap_worker:${PROTOMAP_DB_WORKER_PASSWORD}@${PROTOMAP_DATABASE_TARGET}
       PROTOMAP_DASHBOARD_LISTEN: 0.0.0.0:8801
       PROTOMAP_DASHBOARD_ALLOWED_HOSTS: ${PROTOMAP_DASHBOARD_ALLOWED_HOSTS:-}
     # Let jobs in flight finish: the worker's own shutdown grace is 30 seconds, and its job queue takes up to 17 more to
