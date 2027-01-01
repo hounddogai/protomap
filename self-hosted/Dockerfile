@@ -36,6 +36,8 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 # Release builds embed the platform UI in the server's binary.
 COPY --from=ui /build/dist crates/server/ui/dist
+# Logged errors name the file and line of each frame, for which the binaries keep their line tables.
+ENV CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_PROFILE_RELEASE_STRIP=none
 RUN cargo build --release --locked --package protomap-server --package protomap-worker \
     && cp target/release/protomap-server target/release/protomap-worker /usr/local/bin/
 
@@ -45,6 +47,8 @@ LABEL org.opencontainers.image.title="ProtoMap" \
       org.opencontainers.image.vendor="HoundDog.ai" \
       org.opencontainers.image.url="https://protomap.ai" \
       org.opencontainers.image.version="${PROTOMAP_VERSION}"
+# The version the server and the worker report about themselves.
+ENV PROTOMAP_VERSION=${PROTOMAP_VERSION}
 COPY --from=server /usr/local/bin/protomap-server /usr/local/bin/protomap-worker /usr/local/bin/
 EXPOSE 8800 8801
 # Health checks are defined per service in compose.yaml, because the image runs in different roles.

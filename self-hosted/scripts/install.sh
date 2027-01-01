@@ -66,20 +66,18 @@ installations="${HOME}/.protomap/self-hosted"
 usage() {
     say "Usage: $0 [--trial | --production] [--port=PORT] [--dashboard-port=PORT] [--name=NAME]" \
         "       [--replace-login]" "" \
-        "Installs ProtoMap Self-Hosted. Asks for any setting not passed as an option." "" \
-        "  --trial                Bundled PostgreSQL, with the ProtoMap CLI set up" \
-        "  --production           External PostgreSQL 18+. Its URL comes from PROTOMAP_DATABASE_URL," \
-        "                         or the installer asks for it" \
-        "  --port=PORT            The server's port [default: 3300]" \
-        "  --dashboard-port=PORT  The job queue dashboard's port, on 127.0.0.1 only [default: 8801; if it is" \
-        "                         taken, the installer asks for another]" \
-        "  --name=NAME            The Docker Compose project name, which must be unused, and the name of the" \
-        "                         installation's folder in ~/.protomap/self-hosted [default: protomap]" \
-        "  --replace-login        With --trial, log the CLI in to this server without asking, even if it is" \
-        "                         logged in to another server. The other login is backed up" "" \
+        "Installs ProtoMap Self-Hosted, prompting interactively for any setting not passed as a flag." "" \
+        "  --trial                Bundled PostgreSQL, with the ProtoMap CLI configured" \
+        "  --production           External PostgreSQL 18+ (reads PROTOMAP_DATABASE_URL or prompts for it)" \
+        "  --port=PORT            Server port [default: 3300]" \
+        "  --dashboard-port=PORT  Job queue dashboard port, bound to 127.0.0.1 [default: 8801; prompts if in use]" \
+        "  --name=NAME            Unused Docker Compose project name and folder name under" \
+        "                         ~/.protomap/self-hosted [default: protomap]" \
+        "  --replace-login        With --trial, replace any existing CLI login without prompting" \
+        "                         (the previous login is backed up)" "" \
         "PROTOMAP_DASHBOARD_PORT and COMPOSE_PROJECT_NAME also set the dashboard port and project name." \
-        "When there is no input to read, such as in a script, every question takes its default answer." \
-        "A CLI logged in to another server then stays logged in to it, unless --replace-login is passed."
+        "When stdin is not interactive (for example, in a script), all prompts use their default values" \
+        "and an existing CLI login to another server is preserved unless --replace-login is passed."
 }
 
 # Whether the input ended, such as the answers that a script pipes in, so no question can be asked again.
@@ -144,10 +142,10 @@ database_url_problem() {
         *@*@* | *[\?\&]user=* | *[\?\&]password=*) say "Put credentials only before @ and percent-encode any @ in them." ;;
         postgres://*:*@*/* | postgresql://*:*@*/*)
             if is_loopback_url "$1"; then
-                say "ProtoMap Self-Hosted runs in containers, where localhost does not reach this computer." \
+                say "ProtoMap Self-Hosted runs inside Docker containers, where localhost refers to the container itself." \
                     "Use the database server's network address instead." \
-                    "If PostgreSQL runs on this computer, it must also listen on that address" \
-                    "and accept connections from Docker's networks."
+                    "If PostgreSQL runs on this host, configure it to listen on that address" \
+                    "and accept connections from Docker networks."
             fi
             ;;
         *) say "Use a URL in the form postgres://USER:PASSWORD@HOST:PORT/DATABASE." ;;
@@ -177,7 +175,7 @@ port_problem() {
     if [ "$1" -lt 1 ] || [ "$1" -gt 65535 ]; then
         say "Use a port from 1 to 65535."
     elif (exec 3<> "/dev/tcp/localhost/$1") 2> /dev/null; then
-        say "Port $1 is in use. Stop the program that uses it, or choose another port."
+        say "Port $1 is already in use. Stop the process using it, or choose another port."
     fi
 }
 
@@ -189,7 +187,7 @@ project_problem() {
     local folders option="" LC_ALL=C
     case "$1" in
         "" | [!a-z0-9]* | *[!a-z0-9_-]*)
-            say "Use a name of lowercase letters, digits, hyphens, and underscores that starts with a letter or digit."
+            say "Project name must start with a lowercase letter or digit and contain only lowercase letters, digits, hyphens, and underscores."
             return
             ;;
     esac
@@ -246,7 +244,7 @@ start_services() {
     local servers="$1" workers="$2"
     shift 2
     docker compose up --detach "$@" --scale "server=${servers}" server || return
-    servers_become_healthy || { echo "The servers did not become healthy."; return 1; }
+    servers_become_healthy || { echo "The ProtoMap server containers did not become healthy in time."; return 1; }
     docker compose up --detach --wait --wait-timeout 300 --no-deps "$@" --scale "worker=${workers}" worker proxy
 }
 
@@ -302,7 +300,7 @@ install_cli() {
     existing="$(command -v protomap || true)"
     directory="${existing:+$(dirname "$existing")}"
     if [ -n "$directory" ] && [ ! -w "$directory" ]; then
-        say "This user cannot replace the ProtoMap CLI in $(shorten "$directory")."
+        say "Cannot overwrite the existing ProtoMap CLI in $(shorten "$directory") (permission denied). Installing to ~/.local/bin instead."
         directory=""
     fi
     directory="${directory:-${HOME}/.local/bin}"
@@ -311,7 +309,7 @@ install_cli() {
         umask 022
         curl -fsSL https://protomap.ai/install.sh | PROTOMAP_INSTALL_DIR="$directory" PROTOMAP_INSTALL_BRIEF=1 sh
     ) || ! "${directory}/protomap" --version > /dev/null 2>&1; then
-        printf '%sWarning:%s Cannot install the ProtoMap CLI. Install it with:\n' "$color_error" "$color_reset" >&2
+        printf '%sWarning:%s Could not install the ProtoMap CLI. Install it manually with:\n' "$color_error" "$color_reset" >&2
         printf '  curl -fsSL https://protomap.ai/install.sh | sh\n' >&2
         return 0
     fi
@@ -355,7 +353,7 @@ docker compose version > /dev/null 2>&1 ||
     fail "Docker Compose v2 is required but was not found." "Update Docker, or install Docker Compose."
 command -v curl > /dev/null 2>&1 || fail "curl is required to install the ProtoMap CLI."
 docker ps > /dev/null 2>&1 ||
-    fail "Docker is not running, or this user cannot use it." "Start Docker, then run ${scripts}/install.sh again."
+    fail "Docker is not running, or your user does not have permission to access it." "Start Docker, then run ${scripts}/install.sh again."
 [ -f "$release_compose" ] || fail "${release_compose} is missing. Clone the repository again."
 name="${name:-protomap}"
 problem="$(project_problem "$name")"
@@ -366,7 +364,7 @@ name_option=""
 
 if [ -z "$install_type" ]; then
     say "" "Choose an installation:" \
-        "  1) Trial       Bundled PostgreSQL, with the ProtoMap CLI set up" \
+        "  1) Trial       Bundled PostgreSQL, with the ProtoMap CLI configured" \
         "  2) Production  External PostgreSQL (version 18+)" ""
     while :; do
         prompt "Choose 1 or 2 [default: 1]:"
@@ -420,7 +418,7 @@ if [ "$install_type" = "2" ] && [ -n "${PROTOMAP_DATABASE_URL:-}" ]; then
     problem="$(database_url_problem "$database_url")"
     [ -z "$problem" ] || fail "ProtoMap Self-Hosted cannot use PROTOMAP_DATABASE_URL." "$problem"
 elif [ "$install_type" = "2" ]; then
-    say "" "Enter the PostgreSQL URL, in this form:" "  postgres://USER:PASSWORD@HOST:PORT/DATABASE" ""
+    say "" "Enter the PostgreSQL URL in this format:" "  postgres://USER:PASSWORD@HOST:PORT/DATABASE" ""
     while :; do
         prompt "PostgreSQL URL:" secret
         database_url="$REPLY"
@@ -442,7 +440,7 @@ fi
 if [ "$install_type" = "1" ] && [ -n "$has_other_login" ] && [ -z "$is_login_replaced" ]; then
     say "" "The ProtoMap CLI is logged in to ${previous_url:-another server}."
     while :; do
-        prompt "Log the CLI in to this server instead, and back up its current login? [y/N]:"
+        prompt "Log the CLI in to this server instead and back up its current login? [y/N]:"
         case "${REPLY:-n}" in
             y | Y | yes | YES) is_login_replaced=1 && break ;;
             n | N | no | NO) break ;;
@@ -518,7 +516,7 @@ export COMPOSE_PROJECT_NAME="$name" PROTOMAP_PORT="$port" PROTOMAP_DASHBOARD_POR
 
 say ""
 step "Pulling images" docker compose pull --quiet ||
-    fail "Cannot pull images." "Fix the error above." \
+    fail "Cannot pull images." "Resolve the error above." \
         "Then run ${scripts}/uninstall.sh${name_option} and ${scripts}/install.sh${name_option}."
 if ! step "Starting ProtoMap Self-Hosted" start_services 1 1; then
     # The services' states and the server's last log lines, which say why it did not start, such as a database it
@@ -527,8 +525,8 @@ if ! step "Starting ProtoMap Self-Hosted" start_services 1 1; then
     say "" "Last server log lines:"
     docker compose logs --no-log-prefix --tail 15 server || true
     say ""
-    hint="Fix the error above."
-    [ "$install_type" = "1" ] || hint="Fix the error above, for example in the PostgreSQL URL."
+    hint="Resolve the error above."
+    [ "$install_type" = "1" ] || hint="Resolve the error above (for example, check your PostgreSQL URL)."
     fail "ProtoMap Self-Hosted did not start." "$hint" \
         "Then run ${scripts}/uninstall.sh${name_option} and ${scripts}/install.sh${name_option}."
 fi
@@ -569,7 +567,7 @@ else
         say "  2. Install the ProtoMap CLI, open a new terminal, log in to ProtoMap Self-Hosted," \
             "     and scan a repository:"
     elif [ -n "$cli_ready" ]; then
-        say "  2. Log in to ProtoMap Self-Hosted, and scan a repository:"
+        say "  2. Log in to ProtoMap Self-Hosted and scan a repository:"
     else
         say "  2. Open a new terminal, log in to ProtoMap Self-Hosted, and scan a repository:"
     fi

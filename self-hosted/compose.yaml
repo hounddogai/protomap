@@ -3,13 +3,13 @@
 # Quick start, from the root of the clone:
 #   1. ./self-hosted/scripts/install.sh (copies this file to ~/.protomap/self-hosted/protomap, writes .env there with
 #      secrets and a setup key, starts the services, and installs the CLI)
-#   2. Open http://localhost:3300, enter the setup key the installer printed, and name your organization and create its
-#      owner.
+#   2. Open http://localhost:3300, enter the setup key the installer printed, and create your organization and Owner
+#      account.
 # Upgrade with ./self-hosted/scripts/upgrade.sh, and remove ProtoMap with ./self-hosted/scripts/uninstall.sh. The
-# scripts run the same from any folder.
+# scripts can be run from any directory.
 #
 # The services run the image hounddogai/protomap-self-hosted from Docker Hub, the latest release unless PROTOMAP_VERSION
-# names another. The server and the worker scale out, each replica taking database connections of its own (see
+# specifies another version. The server and the worker scale out, each replica taking database connections of its own (see
 # PROTOMAP_DATABASE_CONNECTIONS in .env.example); the proxy spreads requests across the server's replicas:
 #   docker compose --file ~/.protomap/self-hosted/protomap/compose.yaml up --detach --wait --scale server=2 \
 #     --scale worker=2
@@ -98,7 +98,7 @@ services:
     restart: "no"
     command: migrate
     environment:
-      PROTOMAP_DATABASE_URL: ${PROTOMAP_DATABASE_URL:?set the migration URL}
+      PROTOMAP_DATABASE_URL: ${PROTOMAP_DATABASE_URL:?set the database owner URL (or run ./self-hosted/scripts/install.sh)}
       PROTOMAP_DB_API_PASSWORD: ${PROTOMAP_DB_API_PASSWORD:?set the API database password}
       PROTOMAP_DB_WORKER_PASSWORD: ${PROTOMAP_DB_WORKER_PASSWORD:?set the worker database password}
     depends_on:

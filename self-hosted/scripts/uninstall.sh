@@ -63,8 +63,8 @@ installations="${HOME}/.protomap/self-hosted"
 usage() {
     say "Usage: $0 [--name=NAME]" "" \
         "Uninstalls ProtoMap Self-Hosted and deletes its data, after offering to back it up." "" \
-        "  --name=NAME  The installation to uninstall, by its Docker Compose project name. Needed only when" \
-        "               ~/.protomap/self-hosted holds several"
+        "  --name=NAME  Installation to uninstall (its Docker Compose project name). Only needed when" \
+        "               multiple installations exist in ~/.protomap/self-hosted."
 }
 
 # Leaves in installation the folder of the installation named $1, or else of this user's only one, or nothing when
@@ -75,7 +75,7 @@ find_installation() {
     installation=""
     if [ -n "$1" ]; then
         case "$1" in
-            [!a-z0-9]* | *[!a-z0-9_-]*) fail "No installation can be named \"$1\"." ;;
+            [!a-z0-9]* | *[!a-z0-9_-]*) fail "Invalid installation name \"$1\". Names must start with a lowercase letter or digit and contain only lowercase letters, digits, hyphens, and underscores." ;;
         esac
         if [ -e "${installations}/$1/.env" ] || [ -L "${installations}/$1/.env" ]; then
             installation="${installations}/$1"
@@ -89,7 +89,7 @@ find_installation() {
         names="${names}$(basename "$installation")"
     done
     case "$names" in
-        *,*) fail "$(shorten "$installations") holds several installations: ${names}." \
+        *,*) fail "Multiple installations found in $(shorten "$installations"): ${names}." \
             "Choose one with --name=NAME." ;;
     esac
 }
@@ -144,8 +144,8 @@ WORKING_DIR_LABEL='{{ index .Config.Labels "com.docker.compose.project.working_d
 check_project_folder() {
     local containers folders working_dir recorded
     containers="$(docker compose ps --all --quiet)" ||
-        fail "Cannot list the containers of ProtoMap Self-Hosted." \
-            "Fix the error above, then run ${scripts}/uninstall.sh${name_option} again."
+        fail "Could not list ProtoMap Self-Hosted containers." \
+            "Resolve the error above, then run ${scripts}/uninstall.sh${name_option} again."
     [ -n "$containers" ] || return 0
     # Each container ID is a word of its own.
     # shellcheck disable=SC2086
@@ -206,7 +206,7 @@ if [ -z "$installation" ]; then
     [ -z "$name" ] ||
         missing="No ProtoMap Self-Hosted installation named \"${name}\" found in $(shorten "$installations")."
     others="$(other_installations)" || others=""
-    [ -z "$others" ] || fail "$missing" "Docker has ProtoMap Self-Hosted containers that were installed elsewhere:" \
+    [ -z "$others" ] || fail "$missing" "Found ProtoMap Self-Hosted Docker containers installed from another location:" \
         "$others" "To uninstall one, run this script as the user who installed it."
     say "" "$missing" "Nothing to uninstall."
     exit 0
@@ -261,20 +261,20 @@ elif [ -n "$has_database" ]; then
     backed_up="${shown}/.env and database"
 fi
 say "" "Uninstalling will:" "  - Stop and remove containers."
-[ -z "$bundled" ] || say "  - Delete bundled database: every organization, account, and scan."
+[ -z "$bundled" ] || say "  - Delete the bundled database (all organizations, accounts, and scans)."
 say "  - Remove ${files}."
 if [ -n "$is_login_restored" ]; then
-    say "  - Log the ProtoMap CLI back in to ${previous_url:-the server it was logged in to before}."
+    say "  - Log the ProtoMap CLI back in to ${previous_url:-its previous server}."
 fi
 say "  - Keep the ProtoMap CLI and the Docker images."
 [ -n "$bundled" ] ||
-    say "" "The external PostgreSQL database keeps its data." "To install again, use a new or empty database."
+    say "" "Your external PostgreSQL database will not be modified." "To reinstall later, use a new or empty database."
 say ""
 read -r -p "${color_prompt}Uninstall ProtoMap Self-Hosted? [y/N]:${color_reset} " || true
 case "${REPLY:-n}" in
     y | Y | yes | YES) ;;
     *)
-        say "" "Uninstall cancelled. Nothing was changed."
+        say "" "Uninstall canceled. Nothing was changed."
         exit 0
         ;;
 esac
@@ -300,14 +300,14 @@ if [ -n "$back_up" ] && [ -n "$has_database" ]; then
         fail "Cannot back up the database. Nothing was removed." \
             "Start ProtoMap Self-Hosted with: docker compose --file ${shown}/compose.yaml up --detach --wait" \
             "Then run ${scripts}/uninstall.sh${name_option} again." \
-            "To uninstall without a backup instead, run it again and answer n to the backup question."
+            "To uninstall without backing up the database, re-run this script and answer n when prompted to back up."
     fi
     backups+=("  ${shown}/${dump}")
 fi
 removing="Removing containers"
 [ -z "$bundled" ] || removing="Removing containers and data"
 step "$removing" docker compose down --volumes --remove-orphans ||
-    fail "Cannot remove containers." "Fix the error above, then run ${scripts}/uninstall.sh${name_option} again."
+    fail "Cannot remove containers." "Resolve the error above, then run ${scripts}/uninstall.sh${name_option} again."
 if [ -n "$back_up" ]; then
     mv .env ".env.backup.${stamp}"
     backups+=("  ${shown}/.env.backup.${stamp}")
@@ -328,7 +328,7 @@ cd "$HOME"
 rmdir "$installation" "$installations" 2> /dev/null || true
 if [ -n "$is_login_restored" ]; then
     mv "$previous_login" "$restored_login"
-    say "Logged the ProtoMap CLI back in to ${previous_url:-the server it was logged in to before}."
+    say "Logged the ProtoMap CLI back in to ${previous_url:-its previous server}."
 elif [ -n "$previous_login" ]; then
     say "The ProtoMap CLI is now logged in to another server. Its earlier login was not restored." \
         "It is saved in:" "  $(shorten "$previous_login")"

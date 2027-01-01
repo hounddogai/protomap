@@ -76,15 +76,15 @@ fi
 scripts='https://protomap.ai'
 usage() {
     printf '%s\n' "Usage: curl -fsSL ${scripts}/install.sh | sh -s -- [--version <version>]" '' \
-        '  -v, --version <version>  Install a specific version, such as 1.2.3 or 1.2.3-beta.1, and turn' \
-        '                           automatic updates off. Without it, the script installs the latest release.' \
-        '  -h, --help               Show this help.'
+        '  -v, --version <version>  Install a specific version, such as 1.2.3 or 1.2.3-beta.1, and disable' \
+        '                           automatic updates. Defaults to the latest release.' \
+        '  -h, --help               Show this help message.'
 }
 version='' is_version_given=''
 while [ "$#" -gt 0 ]; do
     case "$1" in
         -v | --version)
-            [ "$#" -ge 2 ] || fail "$1 needs a version, such as $1 1.2.3."
+            [ "$#" -ge 2 ] || fail "$1 requires a version argument, such as $1 1.2.3."
             version="$2" is_version_given=1
             shift 2
             ;;
@@ -96,7 +96,7 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 [ -z "${is_version_given}" ] || is_version "${version}" ||
-    fail "${version} is not a version of ProtoMap CLI." 'A version looks like 1.2.3 or 1.2.3-beta.1.'
+    fail "${version} is not a valid ProtoMap CLI version." 'Expected a version like 1.2.3 or 1.2.3-beta.1.'
 
 case "$(uname -s)" in
     Linux) os=linux os_name=Linux ;;
@@ -109,25 +109,25 @@ case "$(uname -s)" in
         fi
         fail 'On Windows, install ProtoMap CLI in PowerShell:' "  irm ${scripts}/install.ps1 | iex"
         ;;
-    *) fail 'ProtoMap CLI runs on Linux, macOS, and Windows.' "This computer runs $(uname -s)." ;;
+    *) fail "Unsupported operating system: $(uname -s)." 'ProtoMap CLI supports Linux, macOS, and Windows.' ;;
 esac
 case "$(uname -m)" in
     x86_64 | amd64) arch=amd64 ;;
     aarch64 | arm64) arch=arm64 ;;
-    *) fail 'ProtoMap CLI runs on AMD64 and ARM64.' "This computer is $(uname -m)." ;;
+    *) fail "Unsupported architecture: $(uname -m)." 'ProtoMap CLI supports AMD64 and ARM64.' ;;
 esac
 # A shell that runs under Rosetta on Apple silicon reports x86_64, and the arm64 build runs natively there.
 if [ "${os}" = macos ] && [ "${arch}" = amd64 ] && [ "$(sysctl -n hw.optional.arm64 2> /dev/null)" = 1 ]; then
     arch=arm64
 fi
-command -v curl > /dev/null 2>&1 || fail 'Install curl, then run this again.'
+command -v curl > /dev/null 2>&1 || fail 'curl is required to install ProtoMap CLI. Install curl and try again.'
 # Both print the checksum of standard input first: sha256sum on Linux, and shasum on macOS.
 if command -v sha256sum > /dev/null 2>&1; then
     hash_file() { sha256sum < "$1"; }
 elif command -v shasum > /dev/null 2>&1; then
     hash_file() { shasum -a 256 < "$1"; }
 else
-    fail 'Install sha256sum or shasum to verify downloads,' 'then run this again.'
+    fail 'Either sha256sum or shasum is required to verify downloads.' 'Install one and try again.'
 fi
 
 releases="${PROTOMAP_RELEASES_URL:-https://github.com/hounddogai/protomap/releases}"
@@ -173,7 +173,7 @@ else
 fi
 # A folder this user cannot write, such as /usr/local/bin for a user who is not root, would fail at the download.
 { mkdir -p "${directory}" 2> /dev/null && [ -w "${directory}" ]; } ||
-    fail "Cannot write to $(shorten "${directory}")." 'Set PROTOMAP_INSTALL_DIR to a folder you can write.'
+    fail "Cannot write to $(shorten "${directory}")." 'Set PROTOMAP_INSTALL_DIR to a writable directory.'
 # Download beside the destination and rename, so a failed download never replaces a working CLI.
 download="$(mktemp "${directory}/.protomap.XXXXXX")"
 sums="$(mktemp "${directory}/.protomap.XXXXXX")"
@@ -201,18 +201,18 @@ esac
 # SHA256SUMS lists each file as <checksum>  <name>, or <checksum> *<name> in binary mode.
 expected="$(awk -v name="${asset}" '$2 == name || $2 == "*" name { print tolower($1); exit }' "${sums}")"
 case "${expected}" in
-    '' | *[!0-9a-f]*) fail "SHA256SUMS of ${release} has no checksum for ${asset}." ;;
+    '' | *[!0-9a-f]*) fail "SHA256SUMS for ${release} does not contain a checksum for ${asset}." ;;
 esac
 actual="$(hash_file "${download}" | awk '{ print tolower($1) }')"
 [ "${actual}" = "${expected}" ] ||
-    fail "The download of ${asset} does not match its checksum in SHA256SUMS." \
-        'The installed CLI is unchanged.' \
-        'Run this again. If it keeps failing, something on the network may be changing downloads.'
+    fail "The downloaded file ${asset} failed checksum verification against SHA256SUMS." \
+        'Your existing CLI installation was not modified.' \
+        'Try again. If this persists, a network proxy or intermediary may be modifying downloads.'
 chmod 755 "${download}"
 # The release the download is, as the CLI tells it, such as `protomap 0.1.0`, which names its folder.
 reported="$("${download}" --version 2> /dev/null | awk 'NR == 1 { print $NF }')" || reported=''
 case "${reported}" in
-    '' | *[!0-9A-Za-z.-]*) fail 'The downloaded ProtoMap CLI does not run on this computer or reports no version.' ;;
+    '' | *[!0-9A-Za-z.-]*) fail 'The downloaded ProtoMap CLI failed to run or did not report a version.' ;;
 esac
 cli="ProtoMap CLI ${reported}"
 # The note on automatic updates for the summary.
@@ -221,7 +221,7 @@ if [ -n "${is_root}" ]; then
     # For every user, a plain binary that only root changes, which never updates itself. It replaces what is there,
     # such as a link into root's own ~/.protomap that an earlier installer made, which other users could not run.
     mv -f "${download}" "${directory}/protomap"
-    updates='It is installed for all users and does not update itself. To upgrade it, run this script again as root.'
+    updates='Installed for all users (automatic updates disabled). To upgrade, re-run this script as root.'
 else
     home="${HOME}/.protomap"
     mkdir -p "${home}/versions" "${home}/bin"
@@ -244,13 +244,13 @@ else
     # latest release turns them on again. A release too old to have automatic updates refuses the command.
     if [ -n "${version}" ]; then
         if "${home}/bin/protomap" update --auto off > /dev/null 2>&1; then
-            updates="Automatic updates are off. The CLI stays at ${reported}."
+            updates="Automatic updates are disabled; the CLI will stay on ${reported}."
             # An installer that runs this one briefly, such as ProtoMap Self-Hosted's, leaves the hint out.
-            [ -n "${brief}" ] || updates="${updates} To turn them on, run: protomap update --auto on"
+            [ -n "${brief}" ] || updates="${updates} To re-enable them, run: protomap update --auto on"
         fi
     elif [ -f "${home}/settings.json" ] && grep -q '"automatic": false' "${home}/settings.json" &&
         "${home}/bin/protomap" update --auto on > /dev/null 2>&1; then
-        updates='Automatic updates are on again.'
+        updates='Automatic updates have been re-enabled.'
     fi
 fi
 rm -f "${sums}"
@@ -271,9 +271,9 @@ case ":${PATH}:" in
         # instead.
         found="$(command -v protomap 2> /dev/null)" || found=''
         if [ -n "${found}" ] && ! [ "${found}" -ef "${directory}/protomap" ]; then
-            printf '%s\n' "Another ProtoMap CLI, $(shorten "${found}"), comes first on your PATH." \
-                "Remove it, or put ${shown} before $(shorten "${found%/*}") on your PATH."
-            next='ProtoMap CLI is installed. Once it comes first on your PATH:'
+            printf '%s\n' "Warning: Another ProtoMap CLI at $(shorten "${found}") takes precedence on your PATH." \
+                "Remove it, or move ${shown} ahead of $(shorten "${found%/*}") in your PATH."
+            next="ProtoMap CLI is installed. Once ${shown} takes precedence on your PATH:"
         fi
         ;;
     *)

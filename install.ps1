@@ -38,7 +38,7 @@
         $Argument = [string]$Arguments[$Index]
         if ($Argument -in @('-Version', '-v', '--version')) {
             if ($Index + 1 -ge $Arguments.Count) {
-                throw "$Argument needs a version, such as $Argument 1.2.3."
+                throw "$Argument requires a version argument, such as $Argument 1.2.3."
             }
             $Index++
             $Version = [string]$Arguments[$Index]
@@ -47,9 +47,8 @@
             Write-Host "Usage: & ([scriptblock]::Create((irm $Scripts/install.ps1))) [-Version <version>]"
             Write-Host ''
             Write-Host '  -v, -Version <version>  Install a specific version, such as 1.2.3 or 1.2.3-beta.1,'
-            Write-Host '                          and turn automatic updates off. Without it, the script'
-            Write-Host '                          installs the latest release.'
-            Write-Host '  -h, -Help               Show this help.'
+            Write-Host '                          and disable automatic updates. Defaults to the latest release.'
+            Write-Host '  -h, -Help               Show this help message.'
             return
         } else {
             throw "Unknown option: $Argument`nRun with -Help to see the options."
@@ -65,7 +64,7 @@
     # A version is a release's tag, such as 1.2.3 or 1.2.3-beta.1. \z ends the match at the very end, where $ would
     # also allow a line break.
     if ($IsVersionGiven -and $Version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\z') {
-        throw "$Version is not a version of ProtoMap CLI.`nA version looks like 1.2.3 or 1.2.3-beta.1."
+        throw "$Version is not a valid ProtoMap CLI version.`nExpected a version like 1.2.3 or 1.2.3-beta.1."
     }
     if ($env:OS -ne 'Windows_NT') {
         $Command = "curl -fsSL $Scripts/install.sh | sh"
@@ -79,7 +78,7 @@
     $Arch = switch ($Machine) {
         'AMD64' { 'amd64' }
         'ARM64' { 'arm64' }
-        default { throw "ProtoMap CLI runs on AMD64 and ARM64.`nThis computer is $Machine." }
+        default { throw "Unsupported architecture: $Machine.`nProtoMap CLI supports AMD64 and ARM64." }
     }
     $Releases = 'https://github.com/hounddogai/protomap/releases'
     if ($env:PROTOMAP_RELEASES_URL) {
@@ -138,16 +137,16 @@
     }
     # A semicolon splits a PATH's folders, and Windows reads %NAME% in one as a variable.
     if ($Directory -match '[;%]') {
-        throw "The install folder cannot contain a semicolon or a percent sign because it goes on your PATH:`n" +
-            "  $Directory`nSet PROTOMAP_INSTALL_DIR to another folder."
+        throw "The install directory cannot contain a semicolon or a percent sign because it is added to your PATH:`n" +
+            "  $Directory`nSet PROTOMAP_INSTALL_DIR to another directory."
     }
     # Windows PowerShell, and PowerShell before 7.1, read the file a download goes to as a wildcard pattern, in which
     # brackets stand for one of the characters between them, so the download would find no file to write. No Windows
     # user name has brackets, so the default folders never do. Downloading into memory instead, to write the file with
     # .NET, would hold several copies of the CLI in memory at once.
     if ($Directory -match '[\[\]]') {
-        throw "The install folder cannot contain square brackets:`n" +
-            "  $Directory`nSet PROTOMAP_INSTALL_DIR to another folder."
+        throw "The install directory cannot contain square brackets:`n" +
+            "  $Directory`nSet PROTOMAP_INSTALL_DIR to another directory."
     }
     $Binary = Join-Path $Directory 'protomap.exe'
     # One installation into the folder at a time, so none deletes the files another is using. The lock file goes when
@@ -160,7 +159,7 @@
         $Cause = if ($_.Exception.InnerException) { $_.Exception.InnerException } else { $_.Exception }
         # 32 is ERROR_SHARING_VIOLATION: another installation holds the lock.
         if (($Cause.HResult -band 0xFFFF) -eq 32) {
-            throw "Another installation of ProtoMap CLI into $Directory is running.`nRun this again once that installation ends."
+            throw "Another ProtoMap CLI installation to $Directory is already in progress.`nWait for it to finish, then try again."
         }
         throw
     }
@@ -208,13 +207,13 @@
             }
         }
         if (-not $Expected) {
-            throw "SHA256SUMS of $Release has no checksum for $Asset."
+            throw "SHA256SUMS for $Release does not contain a checksum for $Asset."
         }
         # -ne compares regardless of case, since Get-FileHash answers in upper case.
         if ((Get-FileHash -LiteralPath $Download -Algorithm SHA256).Hash -ne $Expected) {
-            throw "The download of $Asset does not match its checksum in SHA256SUMS.`n" +
-                "The installed CLI is unchanged.`n" +
-                'Run this again. If it keeps failing, something on the network may be changing downloads.'
+            throw "The downloaded file $Asset failed checksum verification against SHA256SUMS.`n" +
+                "Your existing CLI installation was not modified.`n" +
+                'Try again. If this persists, a network proxy or intermediary may be modifying downloads.'
         }
         # Windows cannot replace a program while it runs, such as the CLI a coding agent runs as its MCP server, but it
         # can rename it. The running CLI moves aside, and the next installation deletes it.
@@ -301,16 +300,16 @@
                 $ErrorActionPreference = $Preference
             }
             if ($IsSwitched -and $Automatic -eq 'off') {
-                $Updates = "Automatic updates are off. The CLI stays at $Version. To turn them on, run: protomap update --auto on"
+                $Updates = "Automatic updates are disabled; the CLI will stay on $Version. To re-enable them, run: protomap update --auto on"
             } elseif ($IsSwitched) {
-                $Updates = 'Automatic updates are on again.'
+                $Updates = 'Automatic updates have been re-enabled.'
             }
         }
     } else {
         # A binary whose version is unknown must not pass for the one bin\current names.
         Remove-Item -LiteralPath (Join-Path $Directory 'current') -Force -ErrorAction SilentlyContinue
         if ($IsShared) {
-            $Updates = 'It is installed for all users and does not update itself. To upgrade it, run this script again as an administrator.'
+            $Updates = 'Installed for all users (automatic updates disabled). To upgrade, re-run this script as an administrator.'
         }
     }
     # The folder as the summary names it, from %LOCALAPPDATA% when it is there, which reads shorter.
@@ -375,8 +374,8 @@
         }
     }
     if ($Shadowing) {
-        Write-Host "Another ProtoMap CLI, $Shadowing, comes first on the system's PATH, so new terminals run it."
-        Write-Host 'Uninstall it as an administrator, or run this script again as one to upgrade it.'
+        Write-Host "Warning: Another ProtoMap CLI at $Shadowing takes precedence on the system PATH and will be used in new terminals."
+        Write-Host 'Uninstall it as an administrator, or re-run this script as an administrator to upgrade it.'
     }
 
     # This session finds the CLI too, so the next steps need no new terminal.
